@@ -1,0 +1,7 @@
+{
+  "name": "Project_1.1",
+  "integrations": {
+    "capacitor": {}
+  },
+  "type": "angular"
+}
