@@ -1,4 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
+import { ToastController } from '@ionic/angular';
+import { Building, BuildingDateSchedule, shiftIsoDate, toDisplayDate } from '../models/planner.models';
+import { MockPlannerService } from '../services/mock-planner.service';
 
 @Component({
   selector: 'app-home',
@@ -6,8 +9,296 @@ import { Component } from '@angular/core';
   styleUrls: ['home.page.scss'],
   standalone: false,
 })
-export class HomePage {
+export class HomePage implements OnInit {
 
-  constructor() {}
+  private plannerService = inject(MockPlannerService);
+  private toastCtrl = inject(ToastController);
 
+  buildings: Building[] = [];
+  filteredBuildings: Building[] = [];
+  selectedBuilding: Building | null = null;
+  isBottomSheetOpen = false;
+  searchQuery = '';
+
+  // Стан дати та розкладу для картки об'єкта
+  currentCardIsoDate = '2026-10-03';
+  currentSchedule: BuildingDateSchedule | null = null;
+  isCardDatePickerOpen = false;
+  isEditDatePickerOpen = false;
+
+  // Стан режиму редагування об'єкта
+  isEditing = false;
+  editName = '';
+  editIsoDate = '2026-10-03';
+  editStartTime = '09:00';
+  editEndTime = '18:00';
+  editNotes = '';
+
+  // Керування інтерактивною картою-заглушкою (Pan & Zoom)
+  zoomLevel = 1.0;
+  panX = 0;
+  panY = 0;
+  isDragging = false;
+  hasPanned = false;
+
+  private startX = 0;
+  private startY = 0;
+  private initialPanX = 0;
+  private initialPanY = 0;
+
+  // Експорт утиліти для використання у шаблоні
+  toDisplay = toDisplayDate;
+
+  ngOnInit() {
+    this.loadBuildings();
+  }
+
+  loadBuildings() {
+    this.plannerService.getBuildings().subscribe(data => {
+      this.buildings = data;
+      this.filteredBuildings = [...data];
+      // Оновлюємо вибраний об'єкт, якщо він уже відкритий
+      if (this.selectedBuilding) {
+        const updated = data.find(b => b.id === this.selectedBuilding?.id);
+        if (updated) {
+          this.selectedBuilding = { ...updated };
+          this.loadScheduleForCurrentCardDate();
+        }
+      }
+    });
+  }
+
+  onSearch(event: any) {
+    const query = (event?.target?.value || '').trim().toLowerCase();
+    this.searchQuery = query;
+
+    if (!query) {
+      this.filteredBuildings = [...this.buildings];
+      return;
+    }
+
+    this.filteredBuildings = this.buildings.filter(b =>
+      b.name.toLowerCase().includes(query) ||
+      b.address.toLowerCase().includes(query)
+    );
+  }
+
+  // Обробка переміщення карти (Pan / Drag)
+  onPointerDown(event: PointerEvent) {
+    if (event.button !== 0) return;
+
+    this.isDragging = true;
+    this.hasPanned = false;
+    this.startX = event.clientX;
+    this.startY = event.clientY;
+    this.initialPanX = this.panX;
+    this.initialPanY = this.panY;
+
+    const target = event.currentTarget as HTMLElement;
+    if (target && target.setPointerCapture) {
+      try {
+        target.setPointerCapture(event.pointerId);
+      } catch {
+        // Fallback
+      }
+    }
+  }
+
+  onPointerMove(event: PointerEvent) {
+    if (!this.isDragging) return;
+
+    const dx = event.clientX - this.startX;
+    const dy = event.clientY - this.startY;
+
+    if (!this.hasPanned && Math.hypot(dx, dy) > 5) {
+      this.hasPanned = true;
+    }
+
+    this.panX = Math.round(this.initialPanX + dx);
+    this.panY = Math.round(this.initialPanY + dy);
+  }
+
+  onPointerUp(event: PointerEvent) {
+    if (!this.isDragging) return;
+
+    this.isDragging = false;
+    const target = event.currentTarget as HTMLElement;
+    if (target && target.releasePointerCapture) {
+      try {
+        target.releasePointerCapture(event.pointerId);
+      } catch {
+        // Fallback
+      }
+    }
+
+    setTimeout(() => {
+      this.hasPanned = false;
+    }, 60);
+  }
+
+  onWheel(event: WheelEvent) {
+    if (event.deltaY < 0) {
+      this.zoomIn();
+    } else if (event.deltaY > 0) {
+      this.zoomOut();
+    }
+  }
+
+  // Вибір будинку та відкриття/перемикання Bottom Sheet
+  selectBuilding(building: Building) {
+    if (this.hasPanned) return;
+    this.selectedBuilding = { ...building };
+    this.isEditing = false;
+
+    // Встановлюємо дату: якщо у будинку є розклад на 2026-10-03, беремо її, інакше першу доступну
+    const dates = Object.keys(building.schedules || {});
+    if (dates.length > 0 && !dates.includes(this.currentCardIsoDate)) {
+      this.currentCardIsoDate = dates[0];
+    } else if (dates.length === 0) {
+      this.currentCardIsoDate = '2026-10-03';
+    }
+
+    this.loadScheduleForCurrentCardDate();
+    this.isBottomSheetOpen = true;
+  }
+
+  // Завантаження розкладу вибраного будинку для поточної дати
+  loadScheduleForCurrentCardDate() {
+    if (!this.selectedBuilding) return;
+    this.plannerService
+      .getBuildingSchedule(this.selectedBuilding.id, this.currentCardIsoDate)
+      .subscribe(schedule => {
+        this.currentSchedule = schedule;
+      });
+  }
+
+  // Гортання дати на картці вліво (-1 день)
+  prevCardDay() {
+    this.currentCardIsoDate = shiftIsoDate(this.currentCardIsoDate, -1);
+    this.loadScheduleForCurrentCardDate();
+  }
+
+  // Гортання дати на картці вправо (+1 день)
+  nextCardDay() {
+    this.currentCardIsoDate = shiftIsoDate(this.currentCardIsoDate, 1);
+    this.loadScheduleForCurrentCardDate();
+  }
+
+  // Вибір дати через ion-datetime у режимі перегляду
+  openCardDatePicker() {
+    this.isCardDatePickerOpen = true;
+  }
+
+  onCardDateChange(event: any) {
+    const val = event?.detail?.value;
+    if (val) {
+      this.currentCardIsoDate = typeof val === 'string' ? val.split('T')[0] : val[0].split('T')[0];
+      this.loadScheduleForCurrentCardDate();
+    }
+    this.isCardDatePickerOpen = false;
+  }
+
+  // Закриття Bottom Sheet
+  closeBottomSheet() {
+    this.isBottomSheetOpen = false;
+    this.isEditing = false;
+    this.isCardDatePickerOpen = false;
+    this.isEditDatePickerOpen = false;
+    setTimeout(() => {
+      if (!this.isBottomSheetOpen) {
+        this.selectedBuilding = null;
+      }
+    }, 360);
+  }
+
+  // Перехід у режим редагування
+  startEditing() {
+    if (!this.selectedBuilding) return;
+    this.editName = this.selectedBuilding.name;
+    this.editIsoDate = this.currentCardIsoDate;
+
+    if (this.currentSchedule) {
+      this.editStartTime = this.currentSchedule.startTime;
+      this.editEndTime = this.currentSchedule.endTime;
+      this.editNotes = this.currentSchedule.notes;
+    } else {
+      this.editStartTime = '09:00';
+      this.editEndTime = '18:00';
+      this.editNotes = '';
+    }
+
+    this.isEditing = true;
+  }
+
+  // Скасування редагування
+  cancelEditing() {
+    this.isEditing = false;
+  }
+
+  // Вибір дати через календар у режимі редагування
+  openEditDatePicker() {
+    this.isEditDatePickerOpen = true;
+  }
+
+  onEditDateChange(event: any) {
+    const val = event?.detail?.value;
+    if (val) {
+      this.editIsoDate = typeof val === 'string' ? val.split('T')[0] : val[0].split('T')[0];
+    }
+    this.isEditDatePickerOpen = false;
+  }
+
+  // Збереження змін об'єкта та синхронізація із Загальним розкладом
+  saveBuildingChanges() {
+    if (!this.selectedBuilding) return;
+
+    this.plannerService
+      .updateBuilding(
+        this.selectedBuilding.id,
+        this.editName,
+        this.editIsoDate,
+        this.editStartTime,
+        this.editEndTime,
+        this.editNotes
+      )
+      .subscribe(result => {
+        this.selectedBuilding = { ...result.building };
+        this.currentCardIsoDate = this.editIsoDate;
+        this.currentSchedule = { ...result.schedule };
+        this.isEditing = false;
+        this.showToast(`Зміни для «${result.building.name}» збережено!`);
+      });
+  }
+
+  zoomIn() {
+    if (this.zoomLevel < 1.8) {
+      this.zoomLevel = +(this.zoomLevel + 0.15).toFixed(2);
+    }
+  }
+
+  zoomOut() {
+    if (this.zoomLevel > 0.75) {
+      this.zoomLevel = +(this.zoomLevel - 0.15).toFixed(2);
+    }
+  }
+
+  resetMap() {
+    this.zoomLevel = 1.0;
+    this.panX = 0;
+    this.panY = 0;
+  }
+
+  async showToast(message: string) {
+    const toast = await this.toastCtrl.create({
+      message,
+      duration: 2500,
+      position: 'top',
+      cssClass: 'custom-toast'
+    });
+    await toast.present();
+  }
+
+  async showFeatureToast(featureName: string = 'Функція') {
+    await this.showToast(`${featureName} знаходиться в розробці`);
+  }
 }

@@ -1,0 +1,248 @@
+import { Injectable } from '@angular/core';
+import { BehaviorSubject, Observable, of } from 'rxjs';
+import { Building, BuildingDateSchedule, ScheduleEvent, UserProfile, toIsoDate } from '../models/planner.models';
+
+@Injectable({
+  providedIn: 'root'
+})
+export class MockPlannerService {
+
+  // ==========================================
+  // MOCK DATA
+  // ==========================================
+
+  // MOCK DATA: Список об'єктів (будинків) на карті зі словником розкладів за ISO-датами
+  private buildings: Building[] = [
+    {
+      id: 'bud-1',
+      name: 'Буд 1',
+      address: 'вул. Центральна, 1',
+      x: 28,
+      y: 35,
+      schedules: {
+        '2026-10-03': {
+          date: '2026-10-03',
+          startTime: '09:00',
+          endTime: '18:00',
+          notes: 'Тут відображатимуться дні та години роботи.'
+        },
+        '2026-11-01': {
+          date: '2026-11-01',
+          startTime: '09:00',
+          endTime: '18:00',
+          notes: 'Плановий огляд об\'єкта.'
+        }
+      },
+      defaultSchedule: {
+        startTime: '09:00',
+        endTime: '18:00',
+        notes: 'Стандартний графік роботи.'
+      }
+    },
+    {
+      id: 'bud-2',
+      name: 'Буд 2',
+      address: 'вул. Соборна, 15',
+      x: 72,
+      y: 52,
+      schedules: {
+        '2026-10-03': {
+          date: '2026-10-03',
+          startTime: '08:30',
+          endTime: '18:00',
+          notes: 'Необхідний електронний пропуск для доступу.'
+        },
+        '2026-11-01': {
+          date: '2026-11-01',
+          startTime: '10:30',
+          endTime: '19:00',
+          notes: 'Технічна інспекція систем вентиляції.'
+        }
+      },
+      defaultSchedule: {
+        startTime: '08:30',
+        endTime: '18:00',
+        notes: 'Пн-Пт: 08:30 - 18:00.'
+      }
+    },
+    {
+      id: 'bud-3',
+      name: 'Буд 3',
+      address: 'просп. Миру, 28',
+      x: 32,
+      y: 72,
+      schedules: {
+        '2026-10-03': {
+          date: '2026-10-03',
+          startTime: '08:00',
+          endTime: '20:00',
+          notes: 'Зона завантаження з боку внутрішнього двору.'
+        },
+        '2026-11-01': {
+          date: '2026-11-01',
+          startTime: '12:00',
+          endTime: '20:00',
+          notes: 'Прийом поставок будівельних матеріалів.'
+        }
+      },
+      defaultSchedule: {
+        startTime: '08:00',
+        endTime: '20:00',
+        notes: 'Щоденно: 08:00 - 20:00.'
+      }
+    }
+  ];
+
+  // MOCK DATA: Додаткові статичні події для макета Figma (Буд 4, Буд 5 на 01.11.2026)
+  private standaloneEvents: ScheduleEvent[] = [
+    {
+      id: 'evt-4',
+      time: '14:00',
+      buildingName: 'Буд 4',
+      date: '2026-11-01',
+      description: '...',
+      buildingId: 'bud-4',
+      startTime: '14:00',
+      endTime: '17:00'
+    },
+    {
+      id: 'evt-5',
+      time: '16:30',
+      buildingName: 'Буд 5',
+      date: '2026-11-01',
+      description: '...',
+      buildingId: 'bud-5',
+      startTime: '16:30',
+      endTime: '18:30'
+    }
+  ];
+
+  // MOCK DATA: Профіль користувача
+  private userProfile: UserProfile = {
+    initials: 'АГ',
+    name: 'Артем Гоцман',
+    email: 'kn253_gai@student.ztu.edu.ua'
+  };
+
+  private buildings$ = new BehaviorSubject<Building[]>([...this.buildings]);
+
+  // Отримання списку будинків
+  getBuildings(): Observable<Building[]> {
+    return this.buildings$.asObservable();
+  }
+
+  // Отримання будинку за ID
+  getBuildingById(id: string): Observable<Building | undefined> {
+    const building = this.buildings.find(b => b.id === id);
+    return of(building ? JSON.parse(JSON.stringify(building)) : undefined);
+  }
+
+  // Отримання розкладу для будинку на конкретну ISO-дату
+  getBuildingSchedule(buildingId: string, isoDate: string): Observable<BuildingDateSchedule | null> {
+    const building = this.buildings.find(b => b.id === buildingId);
+    if (!building) return of(null);
+
+    const schedule = building.schedules[isoDate] || null;
+    return of(schedule ? { ...schedule } : null);
+  }
+
+  // Оновлення будинку (назви) та збереження розкладу на ISO-дату
+  updateBuilding(
+    buildingId: string,
+    name: string,
+    isoDate: string,
+    startTime: string,
+    endTime: string,
+    notes: string
+  ): Observable<{ building: Building; schedule: BuildingDateSchedule }> {
+    const bIndex = this.buildings.findIndex(b => b.id === buildingId);
+    if (bIndex === -1) {
+      throw new Error('Будинок не знайдено');
+    }
+
+    const cleanName = name.trim() || this.buildings[bIndex].name;
+    const cleanDate = isoDate.trim();
+    const cleanStart = startTime.trim() || '09:00';
+    const cleanEnd = endTime.trim() || '18:00';
+    const cleanNotes = notes.trim() || '...';
+
+    const newSchedule: BuildingDateSchedule = {
+      date: cleanDate,
+      startTime: cleanStart,
+      endTime: cleanEnd,
+      notes: cleanNotes
+    };
+
+    // Оновлюємо ім'я та запис у словнику schedules
+    this.buildings[bIndex] = {
+      ...this.buildings[bIndex],
+      name: cleanName,
+      schedules: {
+        ...this.buildings[bIndex].schedules,
+        [cleanDate]: newSchedule
+      }
+    };
+
+    const updatedBuilding = JSON.parse(JSON.stringify(this.buildings[bIndex]));
+
+    // Оповіщаємо про зміни
+    this.buildings$.next([...this.buildings]);
+
+    return of({ building: updatedBuilding, schedule: newSchedule });
+  }
+
+  // Динамічне формування подій для Загального розкладу на вибрану ISO-дату
+  getEvents(dateInput: string, buildingNameFilter?: string, sortAsc: boolean = true): Observable<ScheduleEvent[]> {
+    // Підтримуємо як ISO (YYYY-MM-DD), так і старий формат DD.MM.YYYY, приводячи до ISO
+    const isoDate = dateInput.includes('.') ? toIsoDate(dateInput) : dateInput;
+
+    const resultEvents: ScheduleEvent[] = [];
+
+    // 1. Формуємо події з усіх будинків, у яких є розклад на цю дату
+    this.buildings.forEach(building => {
+      const schedule = building.schedules[isoDate];
+      if (schedule) {
+        resultEvents.push({
+          id: `evt-${building.id}-${isoDate}`,
+          time: schedule.startTime,
+          buildingName: building.name, // Завжди актуальна назва!
+          date: isoDate,
+          description: schedule.notes || '...',
+          buildingId: building.id,
+          startTime: schedule.startTime,
+          endTime: schedule.endTime
+        });
+      }
+    });
+
+    // 2. Додаємо окремі події з standaloneEvents (наприклад Буд 4, Буд 5 на 2026-11-01)
+    this.standaloneEvents.forEach(evt => {
+      const evtIso = evt.date.includes('.') ? toIsoDate(evt.date) : evt.date;
+      if (evtIso === isoDate) {
+        // Перевіряємо, чи немає вже події для цього будинку
+        if (!resultEvents.some(r => r.buildingId === evt.buildingId || r.buildingName === evt.buildingName)) {
+          resultEvents.push({ ...evt, date: isoDate });
+        }
+      }
+    });
+
+    // 3. Фільтрація за будинком
+    let filtered = resultEvents;
+    if (buildingNameFilter && buildingNameFilter !== 'all') {
+      filtered = filtered.filter(e => e.buildingName.toLowerCase() === buildingNameFilter.toLowerCase());
+    }
+
+    // 4. Сортування за часом
+    filtered.sort((a, b) => {
+      const cmp = a.time.localeCompare(b.time);
+      return sortAsc ? cmp : -cmp;
+    });
+
+    return of(filtered);
+  }
+
+  // Отримання профілю користувача
+  getUserProfile(): Observable<UserProfile> {
+    return of({ ...this.userProfile });
+  }
+}

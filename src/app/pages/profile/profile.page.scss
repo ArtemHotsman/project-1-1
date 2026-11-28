@@ -1,0 +1,174 @@
+.profile-content {
+  --background: var(--app-bg-color, #18181B);
+}
+
+.page-container {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 44px 20px 108px 20px; /* 108px відступ знизу під плаваючий бар */
+  box-sizing: border-box;
+}
+
+/* Шапка екрана */
+.page-header {
+  text-align: center;
+  margin-bottom: 24px;
+
+  .header-title {
+    margin: 0;
+    font-family: var(--app-font-title, 'Nunito', sans-serif);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--app-primary-text, #F4F4F5);
+    letter-spacing: -0.02em;
+  }
+}
+
+/* Картка користувача */
+.user-card {
+  background: var(--app-surface-color, #27272A);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 18px;
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+
+  .avatar-circle {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background-color: var(--app-primary-action, #6366F1);
+    color: #FFFFFF;
+    font-family: var(--app-font-title, 'Nunito', sans-serif);
+    font-size: 17px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+    flex-shrink: 0;
+  }
+
+  .user-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow: hidden;
+
+    .user-name {
+      margin: 0;
+      font-family: var(--app-font-title, 'Nunito', sans-serif);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--app-primary-text, #F4F4F5);
+    }
+
+    .user-email {
+      margin: 0;
+      font-size: 12px;
+      color: var(--app-secondary-text, #A1A1AA);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+  }
+}
+
+/* Секція налаштувань */
+.settings-section {
+  margin-top: 24px;
+
+  .section-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--app-secondary-text, #A1A1AA);
+    margin-bottom: 8px;
+    padding-left: 4px;
+  }
+
+  .settings-list {
+    display: flex;
+    flex-direction: column;
+
+    .setting-item-wrapper {
+      cursor: pointer;
+
+      .setting-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 4px;
+
+        .item-left {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+
+          .item-icon {
+            font-size: 20px;
+            color: var(--app-primary-text, #F4F4F5);
+          }
+
+          .item-title {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--app-primary-text, #F4F4F5);
+          }
+        }
+
+        .item-chevron {
+          font-size: 16px;
+          color: var(--app-secondary-text, #A1A1AA);
+        }
+
+        &:active {
+          opacity: 0.8;
+        }
+      }
+
+      .item-divider {
+        height: 1px;
+        background: rgba(255, 255, 255, 0.05);
+        margin-left: 38px;
+      }
+    }
+  }
+}
+
+/* Нижня кнопка виходу */
+.bottom-action-wrapper {
+  margin-top: auto;
+  padding-top: 28px;
+
+  .logout-btn {
+    width: 100%;
+    height: 50px;
+    border-radius: 14px;
+    background: var(--app-surface-color, #27272A);
+    border: 1px solid rgba(239, 68, 68, 0.2);
+    color: var(--app-alert-color, #EF4444);
+    font-family: var(--app-font-title, 'Nunito', sans-serif);
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.15s ease;
+
+    .logout-icon {
+      font-size: 18px;
+      color: var(--app-alert-color, #EF4444);
+    }
+
+    &:active {
+      transform: scale(0.98);
+      background: #321c20;
+    }
+  }
+}

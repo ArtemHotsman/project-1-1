@@ -1,0 +1,52 @@
+<ion-content [fullscreen]="true" class="profile-content">
+  <div class="page-container">
+    <!-- Заголовок екрана -->
+    <header class="page-header">
+      <h1 class="header-title">Профіль</h1>
+    </header>
+
+    <!-- Картка користувача -->
+    <section class="user-card">
+      <div class="avatar-circle">
+        {{ userProfile.initials }}
+      </div>
+      <div class="user-info">
+        <h2 class="user-name">{{ userProfile.name }}</h2>
+        <span class="user-email">{{ userProfile.email }}</span>
+      </div>
+    </section>
+
+    <!-- Секція налаштувань -->
+    <section class="settings-section">
+      <div class="section-title">Налаштування</div>
+
+      <div class="settings-list">
+        @for (item of settingsList; track item.id; let last = $last) {
+          <div
+            class="setting-item-wrapper"
+            (click)="onSettingClick(item)"
+          >
+            <div class="setting-item">
+              <div class="item-left">
+                <ion-icon [name]="item.icon" class="item-icon"></ion-icon>
+                <span class="item-title">{{ item.title }}</span>
+              </div>
+              <ion-icon name="chevron-forward-outline" class="item-chevron"></ion-icon>
+            </div>
+            @if (!last) {
+              <div class="item-divider"></div>
+            }
+          </div>
+        }
+      </div>
+    </section>
+
+    <!-- Нижня кнопка виходу з акаунта з акцентом Alert (#EF4444) -->
+    <div class="bottom-action-wrapper">
+      <button class="logout-btn" (click)="onLogoutClick()">
+        <ion-icon name="log-out-outline" class="logout-icon"></ion-icon>
+        <span>Вийти з акаунта</span>
+      </button>
+    </div>
+  </div>
+</ion-content>

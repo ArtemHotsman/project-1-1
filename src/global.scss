@@ -1,12 +1,6 @@
 /*
  * App Global CSS
  * ----------------------------------------------------------------------------
- * Put style rules here that you want to apply globally. These styles are for
- * the entire app and not just one component. Additionally, this file can be
- * used as an entry point to import other CSS/Sass files to be included in the
- * output CSS.
- * For more information on global stylesheets, visit the documentation:
- * https://ionicframework.com/docs/layout/global-stylesheets
  */
 
 /* Core CSS required for Ionic components to work properly */
@@ -25,13 +19,76 @@
 @import "@ionic/angular/css/text-transformation.css";
 @import "@ionic/angular/css/flex-utils.css";
 
-/**
- * Ionic Dark Mode
- * -----------------------------------------------------
- * For more info, please see:
- * https://ionicframework.com/docs/theming/dark-mode
- */
+/* Dark Palette Always */
+@import "@ionic/angular/css/palettes/dark.always.css";
 
-/* @import "@ionic/angular/css/palettes/dark.always.css"; */
-/* @import "@ionic/angular/css/palettes/dark.class.css"; */
-@import "@ionic/angular/css/palettes/dark.system.css";
+/* Global Font Settings */
+body, ion-app, ion-content {
+  font-family: var(--ion-font-family);
+  background-color: var(--app-bg-color, #18181B);
+  color: var(--app-primary-text, #F4F4F5);
+  user-select: none;
+}
+
+h1, h2, h3, h4, h5, h6, .screen-title, .nunito-title {
+  font-family: var(--app-font-title, 'Nunito', sans-serif);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Custom Scrollbar for sleek dark look */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #3F3F46;
+  border-radius: 4px;
+}
+
+/* Common Toast Styling */
+ion-toast.custom-toast {
+  --background: #27272A;
+  --color: #F4F4F5;
+  --border-radius: 12px;
+  --box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  font-family: var(--ion-font-family);
+  font-size: 14px;
+}
+
+/* Dark Theme Styling for ion-datetime Calendar */
+ion-datetime {
+  --background: #27272A;
+  --background-rgb: 39, 39, 42;
+  --title-color: #F4F4F5;
+  color: #F4F4F5;
+  border-radius: 18px;
+  font-family: var(--ion-font-family);
+
+  /* Активний день у календарі кольору Primary Action (#6366F1) */
+  &::part(calendar-day active) {
+    background: #6366F1;
+    color: #FFFFFF;
+    border-radius: 50%;
+  }
+
+  /* Виділення сьогоднішнього або обраного дня */
+  .calendar-day.calendar-day-active {
+    background-color: #6366F1 !important;
+    color: #FFFFFF !important;
+  }
+}
+
+/* Модальне вікно вибору дати */
+ion-modal.datetime-modal {
+  --background: #27272A;
+  --border-radius: 24px;
+  --box-shadow: 0 16px 48px rgba(0, 0, 0, 0.8);
+  --backdrop-opacity: 0.65;
+  --height: auto;
+  --width: 90%;
+  --max-width: 360px;
+}

@@ -1,27 +1,683 @@
-#container {
-  text-align: center;
+.home-content {
+  --background: var(--app-bg-color, #18181B);
+  --overflow: hidden;
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+}
 
+/* 1. Верхній оверлей пошуку та навігації */
+.top-overlay {
   position: absolute;
+  top: 0;
   left: 0;
   right: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  z-index: 30;
+  padding: 44px 18px 12px 18px;
+  pointer-events: none; /* Пропускає всі кліки та жести до мапи під ним */
+
+  .search-box {
+    pointer-events: auto;
+    background: var(--app-surface-color, #27272A);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 16px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+
+    .search-icon {
+      font-size: 20px;
+      color: var(--app-secondary-text, #A1A1AA);
+      margin-right: 10px;
+    }
+
+    .search-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-family: var(--ion-font-family);
+      font-size: 15px;
+      color: var(--app-primary-text, #F4F4F5);
+
+      &::placeholder {
+        color: var(--app-secondary-text, #A1A1AA);
+      }
+    }
+  }
+
+  .buildings-counter {
+    margin-top: 8px;
+    padding-left: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--app-secondary-text, #A1A1AA);
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+    pointer-events: none;
+  }
+
+  .sheet-top-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    pointer-events: none;
+
+    .back-btn {
+      pointer-events: auto;
+      font-size: 20px;
+    }
+
+    .sheet-top-zoom {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+
+      .mini-btn {
+        width: 40px;
+        height: 40px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+
+        ion-icon {
+          font-size: 18px;
+        }
+      }
+    }
+  }
 }
 
-#container strong {
-  font-size: 20px;
-  line-height: 26px;
+/* 2. Інтерактивне полотно мапи з підтримкою вільного Pan / Drag */
+.map-viewport {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  background-color: var(--app-bg-color, #18181B);
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
 }
 
-#container p {
-  font-size: 16px;
-  line-height: 22px;
+.map-canvas {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: center center;
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
 
-  color: #8c8c8c;
+  &.is-dragging {
+    transition: none;
+  }
 
-  margin: 0;
+  /* Нескінченна діагональна сітка, що переміщується разом із будинками */
+  &::before {
+    content: '';
+    position: absolute;
+    top: -300%;
+    left: -300%;
+    width: 700%;
+    height: 700%;
+    background-color: #18181B;
+    background-image:
+      linear-gradient(45deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(-45deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 58px 58px;
+    background-position: center center;
+    z-index: 0;
+    pointer-events: none;
+  }
 }
 
-#container a {
-  text-decoration: none;
+/* Маркер будинку */
+.building-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  transition: transform 0.2s ease, filter 0.2s ease;
+  z-index: 10;
+  pointer-events: auto;
+
+  .house-graphic-wrapper {
+    width: 72px;
+    height: 72px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    transition: all 0.22s ease;
+
+    .isometric-house {
+      width: 64px;
+      height: 64px;
+      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.5));
+    }
+  }
+
+  .building-label {
+    margin-top: 2px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--app-primary-text, #F4F4F5);
+    background: rgba(24, 24, 27, 0.8);
+    padding: 2px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  /* Активний стан за зразком 03 / Позначки будинків */
+  &.selected {
+    z-index: 15;
+    transform: translate(-50%, -50%) scale(1.08);
+
+    .house-graphic-wrapper {
+      border: 1.5px solid var(--app-primary-action, #6366F1);
+      background: rgba(99, 102, 241, 0.12);
+      box-shadow: 0 0 20px rgba(99, 102, 241, 0.35);
+    }
+
+    .building-label {
+      color: #FFFFFF;
+      border-color: var(--app-primary-action, #6366F1);
+    }
+  }
+
+  &:active {
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+}
+
+/* 3. Плаваючі кнопки керування на мапі */
+.map-controls-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 15;
+  transition: opacity 0.25s ease;
+
+  &.sheet-open {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.circle-btn {
+  pointer-events: auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.18s ease, background-color 0.18s ease;
+
+  ion-icon {
+    font-size: 22px;
+  }
+
+  &:active {
+    transform: scale(0.92);
+  }
+}
+
+.surface-btn {
+  background: var(--app-surface-color, #27272A);
+  color: var(--app-primary-text, #F4F4F5);
+}
+
+.primary-btn {
+  background: var(--app-primary-action, #6366F1);
+  color: #FFFFFF;
+}
+
+.action-buttons-left {
+  position: absolute;
+  bottom: 104px;
+  left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.zoom-stack-right {
+  position: absolute;
+  bottom: 104px;
+  right: 20px;
+  width: 46px;
+  border-radius: 24px;
+  background: var(--app-surface-color, #27272A);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+  overflow: hidden;
+
+  .stack-btn {
+    width: 100%;
+    height: 44px;
+    background: transparent;
+    border: none;
+    color: var(--app-primary-text, #F4F4F5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease;
+
+    ion-icon {
+      font-size: 20px;
+    }
+
+    &:active {
+      background: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  .stack-divider {
+    width: 70%;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+/* 4. Фрейм 2: Висувний Bottom Sheet картки об'єкта */
+.bottom-sheet-panel {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  max-height: 64vh;
+  background: var(--app-bg-color, #18181B);
+  border-top-left-radius: 28px;
+  border-top-right-radius: 28px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 -12px 38px rgba(0, 0, 0, 0.7);
+  padding: 12px 20px 100px 20px; /* 100px знизу під плаваючий бар */
+  transform: translateY(105%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s ease;
+  z-index: 50;
+  overflow-y: auto;
+
+  &.open {
+    transform: translateY(0);
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .sheet-handle {
+    width: 42px;
+    height: 4px;
+    border-radius: 3px;
+    background: #3F3F46;
+    margin: 0 auto 16px auto;
+  }
+
+  .sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+
+    .sheet-title-group {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+
+      .building-title {
+        margin: 0;
+        font-family: var(--app-font-title, 'Nunito', sans-serif);
+        font-size: 24px;
+        font-weight: 800;
+        color: var(--app-primary-text, #F4F4F5);
+      }
+
+      .card-date-navigator {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+
+        .date-arrow-mini {
+          background: transparent;
+          border: none;
+          color: var(--app-secondary-text, #A1A1AA);
+          font-size: 15px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          padding: 2px;
+          border-radius: 4px;
+
+          &:active {
+            color: #FFFFFF;
+          }
+        }
+
+        .building-date {
+          font-size: 13px;
+          font-weight: 600;
+          color: var(--app-alert-color, #EF4444);
+          letter-spacing: 0.3px;
+
+          &.clickable-date {
+            cursor: pointer;
+            padding: 2px 6px;
+            border-radius: 6px;
+            background: rgba(239, 68, 68, 0.08);
+            border: 1px dashed rgba(239, 68, 68, 0.3);
+            transition: background 0.15s ease;
+
+            &:active {
+              background: rgba(239, 68, 68, 0.2);
+            }
+          }
+        }
+      }
+    }
+
+    .close-sheet-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      color: var(--app-secondary-text, #A1A1AA);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+
+      ion-icon {
+        font-size: 22px;
+      }
+
+      &:active {
+        color: #FFFFFF;
+      }
+    }
+  }
+
+  .sheet-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    .info-card {
+      background: var(--app-surface-color, #27272A);
+      border-radius: 16px;
+      padding: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+
+      .card-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 6px;
+
+        .card-icon {
+          font-size: 18px;
+          color: var(--app-secondary-text, #A1A1AA);
+        }
+
+        .card-title {
+          font-size: 14px;
+          font-weight: 600;
+          color: var(--app-primary-text, #F4F4F5);
+        }
+      }
+
+      .card-desc {
+        margin: 0;
+        font-size: 13px;
+        color: var(--app-secondary-text, #A1A1AA);
+        line-height: 1.45;
+      }
+    }
+
+    .edit-action-btn {
+      margin-top: 4px;
+      width: 100%;
+      height: 50px;
+      border-radius: 14px;
+      background: var(--app-primary-action, #6366F1);
+      border: none;
+      color: #FFFFFF;
+      font-family: var(--app-font-title, 'Nunito', sans-serif);
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 6px 18px rgba(99, 102, 241, 0.4);
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease;
+
+      .edit-btn-icon {
+        font-size: 18px;
+      }
+
+      &:active {
+        transform: scale(0.98);
+        background: #575ae4;
+      }
+    }
+
+    /* Форма редагування */
+    &.edit-form {
+      gap: 14px;
+
+      .edit-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+
+        .field-label {
+          font-size: 12px;
+          font-weight: 600;
+          color: var(--app-secondary-text, #A1A1AA);
+          padding-left: 2px;
+        }
+
+        .input-wrapper {
+          background: var(--app-surface-color, #27272A);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          border-radius: 14px;
+          height: 48px;
+          display: flex;
+          align-items: center;
+          padding: 0 14px;
+          transition: border-color 0.2s ease;
+
+          &:focus-within {
+            border-color: var(--app-primary-action, #6366F1);
+          }
+
+          .input-icon {
+            font-size: 18px;
+            color: var(--app-secondary-text, #A1A1AA);
+            margin-right: 10px;
+          }
+
+          .form-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            font-family: var(--ion-font-family);
+            font-size: 14px;
+            color: var(--app-primary-text, #F4F4F5);
+
+            &::placeholder {
+              color: rgba(161, 161, 170, 0.6);
+            }
+          }
+
+          &.clickable-input {
+            cursor: pointer;
+
+            .form-display-value {
+              font-size: 14px;
+              font-weight: 600;
+              color: var(--app-primary-text, #F4F4F5);
+              letter-spacing: 0.3px;
+            }
+          }
+        }
+
+        .time-inputs-row {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+
+          .time-field-wrapper {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            background: var(--app-surface-color, #27272A);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            padding: 0 10px;
+            height: 44px;
+
+            .sub-label {
+              font-size: 11px;
+              color: var(--app-secondary-text, #A1A1AA);
+              margin-right: 6px;
+              font-weight: 500;
+            }
+
+            .time-input {
+              flex: 1;
+              border: none;
+              background: transparent;
+              color: var(--app-primary-text, #F4F4F5);
+              font-size: 14px;
+              font-weight: 600;
+              outline: none;
+              font-family: var(--ion-font-family);
+
+              &::-webkit-calendar-picker-indicator {
+                filter: invert(1);
+                cursor: pointer;
+              }
+            }
+          }
+
+          .time-separator {
+            color: var(--app-secondary-text, #A1A1AA);
+            font-weight: 700;
+          }
+        }
+
+        .time-preview-badge {
+          font-size: 12px;
+          color: var(--app-primary-action, #6366F1);
+          font-weight: 600;
+          padding-left: 2px;
+          margin-top: 2px;
+        }
+
+        .textarea-wrapper {
+          background: var(--app-surface-color, #27272A);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          border-radius: 14px;
+          padding: 12px 14px;
+          transition: border-color 0.2s ease;
+
+          &:focus-within {
+            border-color: var(--app-primary-action, #6366F1);
+          }
+
+          .form-textarea {
+            width: 100%;
+            background: transparent;
+            border: none;
+            outline: none;
+            font-family: var(--ion-font-family);
+            font-size: 14px;
+            color: var(--app-primary-text, #F4F4F5);
+            resize: none;
+            line-height: 1.4;
+
+            &::placeholder {
+              color: rgba(161, 161, 170, 0.6);
+            }
+          }
+        }
+      }
+
+      .edit-actions-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 6px;
+
+        .action-btn {
+          flex: 1;
+          height: 48px;
+          border-radius: 14px;
+          font-family: var(--app-font-title, 'Nunito', sans-serif);
+          font-weight: 700;
+          font-size: 14px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          cursor: pointer;
+          transition: transform 0.15s ease, background 0.15s ease;
+
+          &:active {
+            transform: scale(0.98);
+          }
+        }
+
+        .cancel-btn {
+          background: var(--app-surface-color, #27272A);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          color: var(--app-primary-text, #F4F4F5);
+
+          &:active {
+            background: #323236;
+          }
+        }
+
+        .save-btn {
+          background: var(--app-primary-action, #6366F1);
+          border: none;
+          color: #FFFFFF;
+          box-shadow: 0 4px 16px rgba(99, 102, 241, 0.4);
+
+          .save-icon {
+            font-size: 18px;
+          }
+
+          &:active {
+            background: #575ae4;
+          }
+        }
+      }
+    }
+  }
 }

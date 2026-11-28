@@ -1,0 +1,92 @@
+<ion-content [fullscreen]="true" class="schedule-content">
+  <div class="page-container">
+    <!-- Заголовок екрана -->
+    <header class="page-header">
+      <h1 class="header-title">Загальний розклад</h1>
+    </header>
+
+    <!-- Контрол вибору дати: < 01.11.2026 > з можливістю відкрити календар -->
+    <div class="date-switcher">
+      <button class="nav-arrow-btn" (click)="prevDay()" aria-label="Попередній день">
+        <ion-icon name="chevron-back-outline"></ion-icon>
+      </button>
+      <span
+        class="date-text clickable-date"
+        (click)="openDatePicker()"
+        title="Натисніть для вибору дати в календарі"
+      >
+        {{ toDisplay(currentIsoDate) }}
+      </span>
+      <button class="nav-arrow-btn" (click)="nextDay()" aria-label="Наступний день">
+        <ion-icon name="chevron-forward-outline"></ion-icon>
+      </button>
+    </div>
+
+    <!-- Рядок метаданих: лічильник подій та сортування за часом -->
+    <div class="meta-row">
+      <div class="events-count">
+        @if (events.length > 0) {
+          <span>{{ events.length }} подій заплановано</span>
+        } @else {
+          <span>0 подій заплановано</span>
+        }
+      </div>
+
+      <button class="sort-pill-btn" (click)="toggleSort()">
+        <ion-icon [name]="sortAsc ? 'swap-vertical-outline' : 'swap-vertical'"></ion-icon>
+        <span>За часом</span>
+      </button>
+    </div>
+
+    <!-- Список подій -->
+    @if (events.length > 0) {
+      <div class="events-list">
+        @for (item of events; track item.id; let last = $last) {
+          <div class="event-item-wrapper">
+            <div class="event-item">
+              <div class="event-time">{{ item.time }}</div>
+              <div class="event-details">
+                <span class="event-building">{{ item.buildingName }}</span>
+                <span class="event-desc">{{ item.description }}</span>
+              </div>
+            </div>
+            @if (!last) {
+              <div class="event-divider"></div>
+            }
+          </div>
+        }
+      </div>
+    } @else {
+      <!-- Стан відсутності даних (Empty State) -->
+      <div class="empty-state">
+        <ion-icon name="calendar-clear-outline" class="empty-icon"></ion-icon>
+        <p class="empty-text">Немає запланованих подій на цю дату</p>
+        <button class="empty-action-btn" (click)="currentIsoDate = '2026-11-01'; selectedBuildingFilter = 'all'; loadEvents()">
+          Повернутися до 01.11.2026
+        </button>
+      </div>
+    }
+
+    <!-- Нижня кнопка вибору конкретного будинку -->
+    <div class="bottom-action-wrapper">
+      <button class="filter-building-btn" (click)="openBuildingPicker()">
+        <ion-icon name="options-outline" class="btn-icon"></ion-icon>
+        <span>{{ selectedBuildingFilter === 'all' ? 'Вибір конкретного будинку' : selectedBuildingFilter }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Модальний календар для швидкого переходу на будь-яку дату -->
+  <ion-modal [isOpen]="isDatePickerOpen" (didDismiss)="isDatePickerOpen = false" class="datetime-modal">
+    <ng-template>
+      <ion-datetime
+        presentation="date"
+        [value]="currentIsoDate"
+        (ionChange)="onDateChange($event)"
+        [showDefaultButtons]="true"
+        doneText="Обрати"
+        cancelText="Скасувати"
+      ></ion-datetime>
+    </ng-template>
+  </ion-modal>
+</ion-content>
