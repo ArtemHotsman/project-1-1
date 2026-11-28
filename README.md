@@ -53,24 +53,24 @@
 <table width="100%">
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/home-map.png" alt="Головний екран — 2D-карта та режим конструктора" width="100%" />
+      <img src="screenshots/home-map.png" alt="Головний екран — 2D-карта та режим конструктора" width="100%" />
       <br />
       <sub><b>1. Головний екран (2D-карта)</b> — коса сітка, пошук, зум, створення об'єктів і режим конструктора</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/building-sheet.png" alt="Картка об'єкта — Bottom Sheet" width="100%" />
+      <img src="screenshots/building-sheet.png" alt="Картка об'єкта — Bottom Sheet" width="100%" />
       <br />
       <sub><b>2. Картка об'єкта (Bottom Sheet)</b> — графік роботи, нотатки, вибір дати та редагування</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/schedule.png" alt="Загальний розклад подій" width="100%" />
+      <img src="screenshots/schedule.png" alt="Загальний розклад подій" width="100%" />
       <br />
       <sub><b>3. Загальний розклад</b> — навігація за датами, сортування за часом і фільтрація</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/profile.png" alt="Екран профілю та налаштувань" width="100%" />
+      <img src="screenshots/profile.png" alt="Екран профілю та налаштувань" width="100%" />
       <br />
       <sub><b>4. Профіль користувача</b> — редагування даних, завантаження/видалення аватара, налаштування</sub>
     </td>
