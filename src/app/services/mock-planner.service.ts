@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, Observable, of } from 'rxjs';
-import { Building, BuildingDateSchedule, ScheduleEvent, UserProfile, toIsoDate } from '../models/planner.models';
+import { Building, BuildingDateSchedule, ScheduleEvent, UserProfile, computeUserInitials, toIsoDate } from '../models/planner.models';
 
 @Injectable({
   providedIn: 'root'
@@ -117,14 +117,17 @@ export class MockPlannerService {
     }
   ];
 
-  // MOCK DATA: Профіль користувача
-  private userProfile: UserProfile = {
+  private readonly profileStorageKey = 'planner_user_profile';
+
+  // MOCK DATA: Профіль користувача за замовчуванням
+  private readonly defaultUserProfile: UserProfile = {
     initials: 'АГ',
     name: 'Артем Гоцман',
     email: 'kn253_gai@student.ztu.edu.ua'
   };
 
   private buildings$ = new BehaviorSubject<Building[]>([...this.buildings]);
+  private userProfile$ = new BehaviorSubject<UserProfile>(this.loadStoredProfile());
 
   // Отримання списку будинків
   getBuildings(): Observable<Building[]> {
@@ -241,8 +244,52 @@ export class MockPlannerService {
     return of(filtered);
   }
 
-  // Отримання профілю користувача
+  // Отримання профілю користувача (реактивний потік)
   getUserProfile(): Observable<UserProfile> {
-    return of({ ...this.userProfile });
+    return this.userProfile$.asObservable();
+  }
+
+  // Оновлення даних профілю з автоматичним розрахунком ініціалів і збереженням у localStorage
+  updateUserProfile(name: string, email: string): Observable<UserProfile> {
+    const cleanName = name.trim() || this.defaultUserProfile.name;
+    const cleanEmail = email.trim() || this.defaultUserProfile.email;
+    const updatedProfile: UserProfile = {
+      name: cleanName,
+      email: cleanEmail,
+      initials: computeUserInitials(cleanName)
+    };
+
+    try {
+      localStorage.setItem(this.profileStorageKey, JSON.stringify(updatedProfile));
+    } catch {
+      // Ігноруємо помилку доступу до localStorage
+    }
+
+    this.userProfile$.next(updatedProfile);
+    return of({ ...updatedProfile });
+  }
+
+  private loadStoredProfile(): UserProfile {
+    try {
+      const raw = localStorage.getItem(this.profileStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<UserProfile>;
+        const name = typeof parsed.name === 'string' && parsed.name.trim()
+          ? parsed.name.trim()
+          : this.defaultUserProfile.name;
+        const email = typeof parsed.email === 'string' && parsed.email.trim()
+          ? parsed.email.trim()
+          : this.defaultUserProfile.email;
+        return {
+          name,
+          email,
+          initials: computeUserInitials(name)
+        };
+      }
+    } catch {
+      // Повертаємо профіль за замовчуванням при помилці читання localStorage
+    }
+
+    return { ...this.defaultUserProfile };
   }
 }

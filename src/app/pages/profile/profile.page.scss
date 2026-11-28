@@ -35,6 +35,19 @@
   align-items: center;
   gap: 16px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+
+  &.clickable-card {
+    cursor: pointer;
+
+    &:hover {
+      border-color: rgba(99, 102, 241, 0.35);
+    }
+
+    &:active {
+      transform: scale(0.99);
+    }
+  }
 
   .avatar-circle {
     width: 48px;
@@ -53,6 +66,8 @@
   }
 
   .user-info {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -73,6 +88,30 @@
       white-space: nowrap;
       text-overflow: ellipsis;
       overflow: hidden;
+    }
+  }
+
+  .edit-profile-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: rgba(99, 102, 241, 0.12);
+    border: 1px solid rgba(99, 102, 241, 0.25);
+    color: var(--app-primary-action, #6366F1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.15s ease;
+
+    ion-icon {
+      font-size: 18px;
+    }
+
+    &:active {
+      transform: scale(0.94);
+      background: rgba(99, 102, 241, 0.22);
     }
   }
 }
@@ -169,6 +208,196 @@
     &:active {
       transform: scale(0.98);
       background: #321c20;
+    }
+  }
+}
+
+/* Модальне вікно редагування профілю (Bottom Sheet) */
+.edit-modal-container {
+  background: var(--app-bg-color, #18181B);
+  color: var(--app-primary-text, #F4F4F5);
+  min-height: 100%;
+  padding: 20px 20px 28px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-sizing: border-box;
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    .modal-title {
+      margin: 0;
+      font-family: var(--app-font-title, 'Nunito', sans-serif);
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--app-primary-text, #F4F4F5);
+    }
+
+    .close-modal-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      color: var(--app-secondary-text, #A1A1AA);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+
+      ion-icon {
+        font-size: 22px;
+      }
+
+      &:active {
+        color: #FFFFFF;
+      }
+    }
+  }
+
+  .avatar-preview-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+
+    .preview-avatar {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background-color: var(--app-primary-action, #6366F1);
+      color: #FFFFFF;
+      font-family: var(--app-font-title, 'Nunito', sans-serif);
+      font-size: 22px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 18px rgba(99, 102, 241, 0.4);
+    }
+
+    .avatar-hint {
+      font-size: 12px;
+      color: var(--app-secondary-text, #A1A1AA);
+    }
+  }
+
+  .edit-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+
+    .edit-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+
+      .field-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--app-secondary-text, #A1A1AA);
+        padding-left: 2px;
+      }
+
+      .input-wrapper {
+        background: var(--app-surface-color, #27272A);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 14px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        padding: 0 14px;
+        transition: border-color 0.2s ease;
+
+        &:focus-within {
+          border-color: var(--app-primary-action, #6366F1);
+        }
+
+        .input-icon {
+          font-size: 18px;
+          color: var(--app-secondary-text, #A1A1AA);
+          margin-right: 10px;
+          flex-shrink: 0;
+        }
+
+        .form-input {
+          flex: 1;
+          min-width: 0;
+          background: transparent;
+          border: none;
+          outline: none;
+          font-family: var(--ion-font-family);
+          font-size: 14px;
+          color: var(--app-primary-text, #F4F4F5);
+          user-select: text;
+
+          &::placeholder {
+            color: rgba(161, 161, 170, 0.6);
+          }
+        }
+      }
+    }
+
+    .validation-error {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--app-alert-color, #EF4444);
+      padding-left: 2px;
+    }
+
+    .edit-actions-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 6px;
+
+      .action-btn {
+        flex: 1;
+        height: 48px;
+        border-radius: 14px;
+        font-family: var(--app-font-title, 'Nunito', sans-serif);
+        font-weight: 700;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        transition: transform 0.15s ease, background 0.15s ease;
+
+        &:active {
+          transform: scale(0.98);
+        }
+      }
+
+      .cancel-btn {
+        background: var(--app-surface-color, #27272A);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: var(--app-primary-text, #F4F4F5);
+
+        &:active {
+          background: #323236;
+        }
+      }
+
+      .save-btn {
+        background: var(--app-primary-action, #6366F1);
+        border: none;
+        color: #FFFFFF;
+        box-shadow: 0 4px 16px rgba(99, 102, 241, 0.4);
+
+        .save-icon {
+          font-size: 18px;
+        }
+
+        &:active {
+          background: #575ae4;
+        }
+      }
     }
   }
 }

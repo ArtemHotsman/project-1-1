@@ -92,3 +92,18 @@ ion-modal.datetime-modal {
   --width: 90%;
   --max-width: 360px;
 }
+
+/* Bottom sheet модального вікна редагування профілю */
+ion-modal.profile-edit-modal {
+  --background: #18181B;
+  --border-radius: 24px 24px 0 0;
+  --box-shadow: 0 -12px 38px rgba(0, 0, 0, 0.7);
+  --backdrop-opacity: 0.65;
+
+  &::part(handle) {
+    background: #3F3F46;
+    width: 42px;
+    height: 4px;
+    margin-top: 10px;
+  }
+}

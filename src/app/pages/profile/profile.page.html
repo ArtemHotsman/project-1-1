@@ -6,7 +6,14 @@
     </header>
 
     <!-- Картка користувача -->
-    <section class="user-card">
+    <section
+      class="user-card clickable-card"
+      (click)="openEditProfile()"
+      role="button"
+      tabindex="0"
+      (keydown.enter)="openEditProfile()"
+      aria-label="Редагувати профіль користувача"
+    >
       <div class="avatar-circle">
         {{ userProfile.initials }}
       </div>
@@ -14,6 +21,14 @@
         <h2 class="user-name">{{ userProfile.name }}</h2>
         <span class="user-email">{{ userProfile.email }}</span>
       </div>
+      <button
+        type="button"
+        class="edit-profile-btn"
+        (click)="$event.stopPropagation(); openEditProfile()"
+        aria-label="Редагувати профіль"
+      >
+        <ion-icon name="create-outline"></ion-icon>
+      </button>
     </section>
 
     <!-- Секція налаштувань -->
@@ -49,4 +64,82 @@
       </button>
     </div>
   </div>
+
+  <!-- Модальне вікно (Bottom Sheet) редагування профілю -->
+  <ion-modal
+    [isOpen]="isEditModalOpen"
+    (didDismiss)="cancelEditProfile()"
+    [breakpoints]="[0, 0.72, 0.92]"
+    [initialBreakpoint]="0.72"
+    class="profile-edit-modal"
+  >
+    <ng-template>
+      <div class="edit-modal-container">
+        <div class="modal-header">
+          <h2 class="modal-title">Редагування профілю</h2>
+          <button
+            type="button"
+            class="close-modal-btn"
+            (click)="cancelEditProfile()"
+            aria-label="Закрити вікно редагування"
+          >
+            <ion-icon name="close"></ion-icon>
+          </button>
+        </div>
+
+        <div class="avatar-preview-section">
+          <div class="avatar-circle preview-avatar">
+            {{ previewInitials }}
+          </div>
+          <span class="avatar-hint">Ініціали оновлюються автоматично</span>
+        </div>
+
+        <div class="edit-form">
+          <div class="edit-field">
+            <label class="field-label" for="profile-name-input">Ім'я та прізвище</label>
+            <div class="input-wrapper">
+              <ion-icon name="person-outline" class="input-icon"></ion-icon>
+              <input
+                id="profile-name-input"
+                type="text"
+                [(ngModel)]="editName"
+                (ngModelChange)="validationError = ''"
+                placeholder="Введіть ім'я та прізвище"
+                class="form-input"
+              />
+            </div>
+          </div>
+
+          <div class="edit-field">
+            <label class="field-label" for="profile-email-input">Email</label>
+            <div class="input-wrapper">
+              <ion-icon name="mail-outline" class="input-icon"></ion-icon>
+              <input
+                id="profile-email-input"
+                type="email"
+                [(ngModel)]="editEmail"
+                (ngModelChange)="validationError = ''"
+                placeholder="name@example.com"
+                class="form-input"
+              />
+            </div>
+          </div>
+
+          @if (validationError) {
+            <p class="validation-error">{{ validationError }}</p>
+          }
+
+          <div class="edit-actions-row">
+            <button type="button" class="action-btn cancel-btn" (click)="cancelEditProfile()">
+              <span>Скасувати</span>
+            </button>
+            <button type="button" class="action-btn save-btn" (click)="saveProfileChanges()">
+              <ion-icon name="checkmark-outline" class="save-icon"></ion-icon>
+              <span>Зберегти</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
 </ion-content>
