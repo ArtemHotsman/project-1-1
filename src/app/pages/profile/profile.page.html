@@ -5,6 +5,15 @@
       <h1 class="header-title">Профіль</h1>
     </header>
 
+    <!-- Прихований інпут вибору фото аватара -->
+    <input
+      #avatarInput
+      type="file"
+      accept="image/*"
+      class="hidden-file-input"
+      (change)="onAvatarFileSelected($event)"
+    />
+
     <!-- Картка користувача -->
     <section
       class="user-card clickable-card"
@@ -14,8 +23,31 @@
       (keydown.enter)="openEditProfile()"
       aria-label="Редагувати профіль користувача"
     >
-      <div class="avatar-circle">
-        {{ userProfile.initials }}
+      <div class="avatar-wrapper">
+        <button
+          type="button"
+          class="avatar-circle clickable-avatar"
+          (click)="$event.stopPropagation(); triggerAvatarUpload('card')"
+          aria-label="Завантажити фото аватара"
+          title="Натисніть, щоб змінити фото"
+        >
+          @if (userProfile.avatarUrl) {
+            <img [src]="userProfile.avatarUrl" alt="Аватар користувача" class="avatar-image" />
+          } @else {
+            <span>{{ userProfile.initials }}</span>
+          }
+        </button>
+        @if (userProfile.avatarUrl) {
+          <button
+            type="button"
+            class="avatar-remove-badge"
+            (click)="$event.stopPropagation(); removeAvatar('card')"
+            aria-label="Видалити фото профілю"
+            title="Видалити фото"
+          >
+            <ion-icon name="close"></ion-icon>
+          </button>
+        }
       </div>
       <div class="user-info">
         <h2 class="user-name">{{ userProfile.name }}</h2>
@@ -88,10 +120,33 @@
         </div>
 
         <div class="avatar-preview-section">
-          <div class="avatar-circle preview-avatar">
-            {{ previewInitials }}
+          <button
+            type="button"
+            class="avatar-circle preview-avatar clickable-avatar"
+            (click)="triggerAvatarUpload('modal')"
+            aria-label="Обрати фото аватара"
+          >
+            @if (editAvatarUrl) {
+              <img [src]="editAvatarUrl" alt="Попередній перегляд аватара" class="avatar-image" />
+            } @else {
+              <span>{{ previewInitials }}</span>
+            }
+          </button>
+          <div class="avatar-actions-row">
+            <button type="button" class="avatar-action-btn upload-btn" (click)="triggerAvatarUpload('modal')">
+              <ion-icon name="camera-outline"></ion-icon>
+              <span>{{ editAvatarUrl ? 'Змінити фото' : 'Завантажити фото' }}</span>
+            </button>
+            @if (editAvatarUrl) {
+              <button type="button" class="avatar-action-btn remove-btn" (click)="removeAvatar('modal')">
+                <ion-icon name="trash-outline"></ion-icon>
+                <span>Видалити фото</span>
+              </button>
+            }
           </div>
-          <span class="avatar-hint">Ініціали оновлюються автоматично</span>
+          @if (!editAvatarUrl) {
+            <span class="avatar-hint">Ініціали оновлюються автоматично</span>
+          }
         </div>
 
         <div class="edit-form">

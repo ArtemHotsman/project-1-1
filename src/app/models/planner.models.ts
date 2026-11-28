@@ -34,6 +34,7 @@ export interface UserProfile {
   initials: string;
   name: string;
   email: string;
+  avatarUrl?: string | null;
 }
 
 /**

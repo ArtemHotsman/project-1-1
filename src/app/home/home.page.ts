@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
 import { ToastController } from '@ionic/angular';
 import { Building, BuildingDateSchedule, shiftIsoDate, toDisplayDate } from '../models/planner.models';
 import { MockPlannerService } from '../services/mock-planner.service';
@@ -14,11 +14,23 @@ export class HomePage implements OnInit {
   private plannerService = inject(MockPlannerService);
   private toastCtrl = inject(ToastController);
 
+  @ViewChild('mapViewport') mapViewportRef?: ElementRef<HTMLDivElement>;
+
   buildings: Building[] = [];
   filteredBuildings: Building[] = [];
   selectedBuilding: Building | null = null;
   isBottomSheetOpen = false;
   searchQuery = '';
+
+  // Стан режиму конструктора (перетягування будинків на карті)
+  isConstructorMode = false;
+  draggingBuildingId: string | null = null;
+  private draggingBuildingPointerId: number | null = null;
+  private dragBuildingStartX = 0;
+  private dragBuildingStartY = 0;
+  private dragBuildingInitialX = 0;
+  private dragBuildingInitialY = 0;
+  private draggedBuildingRef: Building | null = null;
 
   // Стан дати та розкладу для картки об'єкта
   currentCardIsoDate = '2026-10-03';
@@ -39,6 +51,8 @@ export class HomePage implements OnInit {
   createName = '';
   createSchedule = '09:00 - 18:00';
   createNotes = '';
+  createX = 50;
+  createY = 50;
   createValidationError = '';
 
   // Керування інтерактивною картою-заглушкою (Pan & Zoom)
@@ -189,9 +203,104 @@ export class HomePage implements OnInit {
     }
   }
 
+  // Перемикання режиму конструктора
+  toggleConstructorMode() {
+    this.isConstructorMode = !this.isConstructorMode;
+    if (this.isConstructorMode && this.isBottomSheetOpen) {
+      this.closeBottomSheet();
+    }
+    if (!this.isConstructorMode) {
+      this.draggingBuildingId = null;
+      this.draggingBuildingPointerId = null;
+      this.draggedBuildingRef = null;
+    }
+  }
+
+  // Перетягування конкретного будинку в режимі конструктора
+  onBuildingPointerDown(event: PointerEvent, building: Building) {
+    if (!this.isConstructorMode || event.button !== 0) return;
+
+    event.stopPropagation();
+    event.preventDefault();
+
+    this.draggingBuildingId = building.id;
+    this.draggingBuildingPointerId = event.pointerId;
+    this.dragBuildingStartX = event.clientX;
+    this.dragBuildingStartY = event.clientY;
+    this.dragBuildingInitialX = building.x;
+    this.dragBuildingInitialY = building.y;
+    this.draggedBuildingRef = building;
+
+    const target = event.currentTarget as HTMLElement;
+    if (target && target.setPointerCapture) {
+      try {
+        target.setPointerCapture(event.pointerId);
+      } catch {
+        // Fallback
+      }
+    }
+  }
+
+  onBuildingPointerMove(event: PointerEvent) {
+    if (
+      !this.isConstructorMode ||
+      !this.draggingBuildingId ||
+      !this.draggedBuildingRef ||
+      event.pointerId !== this.draggingBuildingPointerId
+    ) {
+      return;
+    }
+
+    const viewportEl = this.mapViewportRef?.nativeElement;
+    const width = viewportEl?.clientWidth || window.innerWidth;
+    const height = viewportEl?.clientHeight || window.innerHeight;
+
+    const dx = event.clientX - this.dragBuildingStartX;
+    const dy = event.clientY - this.dragBuildingStartY;
+
+    const deltaXPercent = (dx / (width * this.zoomLevel)) * 100;
+    const deltaYPercent = (dy / (height * this.zoomLevel)) * 100;
+
+    this.draggedBuildingRef.x = this.clampPercent(this.dragBuildingInitialX + deltaXPercent);
+    this.draggedBuildingRef.y = this.clampPercent(this.dragBuildingInitialY + deltaYPercent);
+  }
+
+  onBuildingPointerUp(event: PointerEvent) {
+    if (
+      !this.draggingBuildingId ||
+      !this.draggedBuildingRef ||
+      event.pointerId !== this.draggingBuildingPointerId
+    ) {
+      return;
+    }
+
+    const target = event.currentTarget as HTMLElement;
+    if (target && target.hasPointerCapture?.(event.pointerId)) {
+      try {
+        target.releasePointerCapture(event.pointerId);
+      } catch {
+        // Fallback
+      }
+    }
+
+    const updatedId = this.draggingBuildingId;
+    const finalX = this.draggedBuildingRef.x;
+    const finalY = this.draggedBuildingRef.y;
+
+    this.draggingBuildingId = null;
+    this.draggingBuildingPointerId = null;
+    this.draggedBuildingRef = null;
+
+    this.plannerService.updateBuildingCoordinates(updatedId, finalX, finalY).subscribe();
+  }
+
+  private clampPercent(val: number): number {
+    return Math.round(Math.min(95, Math.max(5, val)) * 10) / 10;
+  }
+
   // Вибір будинку та відкриття/перемикання Bottom Sheet
   selectBuilding(building: Building) {
-    if (this.hasPanned) return;
+    if (this.isConstructorMode || this.hasPanned) return;
     this.selectedBuilding = { ...building };
     this.isEditing = false;
 
@@ -277,11 +386,37 @@ export class HomePage implements OnInit {
 
   // Відкриття модального вікна створення нового об'єкта
   openCreateModal() {
+    const defaultCoords = this.plannerService.getNextBuildingCoordinates();
     this.createName = '';
     this.createSchedule = '09:00 - 18:00';
     this.createNotes = '';
+    this.createX = Math.round(defaultCoords.x);
+    this.createY = Math.round(defaultCoords.y);
     this.createValidationError = '';
     this.isCreateModalOpen = true;
+  }
+
+  onCreatePreviewClick(event: MouseEvent) {
+    const target = event.currentTarget as HTMLElement;
+    const rect = target.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const relX = ((event.clientX - rect.left) / rect.width) * 100;
+    const relY = ((event.clientY - rect.top) / rect.height) * 100;
+
+    this.createX = Math.round(Math.min(95, Math.max(5, relX)));
+    this.createY = Math.round(Math.min(95, Math.max(5, relY)));
+  }
+
+  onCreateCoordChange(axis: 'x' | 'y', rawValue: number | string) {
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) return;
+    const clamped = Math.round(Math.min(95, Math.max(5, parsed)));
+    if (axis === 'x') {
+      this.createX = clamped;
+    } else {
+      this.createY = clamped;
+    }
   }
 
   closeCreateModal() {
@@ -298,7 +433,13 @@ export class HomePage implements OnInit {
 
     this.searchQuery = '';
     this.plannerService
-      .createBuilding(trimmedName, this.createSchedule, this.createNotes, this.currentCardIsoDate)
+      .createBuilding(
+        trimmedName,
+        this.createSchedule,
+        this.createNotes,
+        this.currentCardIsoDate,
+        { x: this.createX, y: this.createY }
+      )
       .subscribe(() => {
         this.isCreateModalOpen = false;
         this.createValidationError = '';

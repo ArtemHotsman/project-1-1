@@ -203,13 +203,17 @@ export class MockPlannerService {
     name: string,
     workSchedule: string,
     notes: string,
-    isoDate: string = '2026-10-03'
+    isoDate: string = '2026-10-03',
+    customCoords?: { x: number; y: number }
   ): Observable<Building> {
     const cleanName = name.trim() || `Буд ${this.buildings.length + 1}`;
     const cleanDate = isoDate.trim() || '2026-10-03';
     const { startTime, endTime } = this.parseWorkSchedule(workSchedule);
     const cleanNotes = notes.trim();
-    const coords = this.getNextBuildingCoordinates();
+    const fallbackCoords = this.getNextBuildingCoordinates();
+    const coords = customCoords && Number.isFinite(customCoords.x) && Number.isFinite(customCoords.y)
+      ? { x: this.clampCoord(customCoords.x), y: this.clampCoord(customCoords.y) }
+      : fallbackCoords;
 
     const newBuilding: Building = {
       id: `bud-${Date.now()}`,
@@ -237,6 +241,26 @@ export class MockPlannerService {
     this.buildings$.next([...this.buildings]);
 
     return of(JSON.parse(JSON.stringify(newBuilding)));
+  }
+
+  // Оновлення координат будинку (для режиму конструктора) із збереженням у localStorage
+  updateBuildingCoordinates(buildingId: string, x: number, y: number): Observable<Building | null> {
+    const bIndex = this.buildings.findIndex(b => b.id === buildingId);
+    if (bIndex === -1) {
+      return of(null);
+    }
+
+    const updatedBuilding: Building = {
+      ...this.buildings[bIndex],
+      x: this.clampCoord(x),
+      y: this.clampCoord(y)
+    };
+
+    this.buildings[bIndex] = updatedBuilding;
+    this.saveBuildingsToStorage();
+    this.buildings$.next([...this.buildings]);
+
+    return of(JSON.parse(JSON.stringify(updatedBuilding)));
   }
 
   // Динамічне формування подій для Загального розкладу на вибрану ISO-дату
@@ -295,23 +319,43 @@ export class MockPlannerService {
   }
 
   // Оновлення даних профілю з автоматичним розрахунком ініціалів і збереженням у localStorage
-  updateUserProfile(name: string, email: string): Observable<UserProfile> {
+  updateUserProfile(name: string, email: string, avatarUrl?: string | null): Observable<UserProfile> {
     const cleanName = name.trim() || this.defaultUserProfile.name;
     const cleanEmail = email.trim() || this.defaultUserProfile.email;
+    const currentAvatar = this.userProfile$.value.avatarUrl ?? null;
+    const nextAvatar = avatarUrl !== undefined ? avatarUrl : currentAvatar;
+
     const updatedProfile: UserProfile = {
       name: cleanName,
       email: cleanEmail,
-      initials: computeUserInitials(cleanName)
+      initials: computeUserInitials(cleanName),
+      avatarUrl: nextAvatar
     };
 
+    this.saveProfileToStorage(updatedProfile);
+    this.userProfile$.next(updatedProfile);
+    return of({ ...updatedProfile });
+  }
+
+  // Оновлення лише фото аватара користувача зі збереженням у localStorage
+  updateUserAvatar(avatarUrl: string | null): Observable<UserProfile> {
+    const current = this.userProfile$.value;
+    const updatedProfile: UserProfile = {
+      ...current,
+      avatarUrl
+    };
+
+    this.saveProfileToStorage(updatedProfile);
+    this.userProfile$.next(updatedProfile);
+    return of({ ...updatedProfile });
+  }
+
+  private saveProfileToStorage(profile: UserProfile): void {
     try {
-      localStorage.setItem(this.profileStorageKey, JSON.stringify(updatedProfile));
+      localStorage.setItem(this.profileStorageKey, JSON.stringify(profile));
     } catch {
       // Ігноруємо помилку доступу до localStorage
     }
-
-    this.userProfile$.next(updatedProfile);
-    return of({ ...updatedProfile });
   }
 
   private loadStoredProfile(): UserProfile {
@@ -325,17 +369,21 @@ export class MockPlannerService {
         const email = typeof parsed.email === 'string' && parsed.email.trim()
           ? parsed.email.trim()
           : this.defaultUserProfile.email;
+        const avatarUrl = typeof parsed.avatarUrl === 'string' && parsed.avatarUrl.startsWith('data:image/')
+          ? parsed.avatarUrl
+          : null;
         return {
           name,
           email,
-          initials: computeUserInitials(name)
+          initials: computeUserInitials(name),
+          avatarUrl
         };
       }
     } catch {
       // Повертаємо профіль за замовчуванням при помилці читання localStorage
     }
 
-    return { ...this.defaultUserProfile };
+    return { ...this.defaultUserProfile, avatarUrl: null };
   }
 
   private parseWorkSchedule(workSchedule: string): { startTime: string; endTime: string } {
@@ -353,7 +401,7 @@ export class MockPlannerService {
     };
   }
 
-  private getNextBuildingCoordinates(): { x: number; y: number } {
+  getNextBuildingCoordinates(): { x: number; y: number } {
     const candidates: Array<{ x: number; y: number }> = [
       { x: 66, y: 28 },
       { x: 50, y: 50 },
@@ -383,6 +431,10 @@ export class MockPlannerService {
     }
 
     return bestSlot;
+  }
+
+  private clampCoord(value: number): number {
+    return Math.round(Math.min(95, Math.max(5, value)) * 10) / 10;
   }
 
   private loadStoredBuildings(): Building[] {

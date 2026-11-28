@@ -59,6 +59,27 @@
     pointer-events: none;
   }
 
+  .constructor-banner {
+    margin-top: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(99, 102, 241, 0.18);
+    border: 1px solid rgba(99, 102, 241, 0.55);
+    color: #F4F4F5;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+
+    ion-icon {
+      font-size: 16px;
+      color: #818CF8;
+    }
+  }
+
   .sheet-top-nav {
     display: flex;
     align-items: center;
@@ -120,7 +141,7 @@
     transition: none;
   }
 
-  /* Нескінченна діагональна сітка, що переміщується разом із будинками */
+  /* Нескінченна коса діагональна сітка, що переміщується та масштабується разом із будинками */
   &::before {
     content: '';
     position: absolute;
@@ -130,10 +151,20 @@
     height: 700%;
     background-color: #18181B;
     background-image:
-      linear-gradient(45deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-      linear-gradient(-45deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-    background-size: 58px 58px;
-    background-position: center center;
+      repeating-linear-gradient(
+        45deg,
+        rgba(255, 255, 255, 0.04) 0,
+        rgba(255, 255, 255, 0.04) 1px,
+        transparent 1px,
+        transparent 44px
+      ),
+      repeating-linear-gradient(
+        -45deg,
+        rgba(255, 255, 255, 0.04) 0,
+        rgba(255, 255, 255, 0.04) 1px,
+        transparent 1px,
+        transparent 44px
+      );
     z-index: 0;
     pointer-events: none;
   }
@@ -198,6 +229,23 @@
     }
   }
 
+  &.constructor-mode {
+    cursor: grab;
+    touch-action: none;
+
+    .house-graphic-wrapper {
+      border: 1.5px dashed rgba(99, 102, 241, 0.75);
+      background: rgba(99, 102, 241, 0.08);
+    }
+  }
+
+  &.is-building-dragging {
+    transition: none;
+    cursor: grabbing;
+    z-index: 20;
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+
   &:active {
     transform: translate(-50%, -50%) scale(0.96);
   }
@@ -245,6 +293,13 @@
 .surface-btn {
   background: var(--app-surface-color, #27272A);
   color: var(--app-primary-text, #F4F4F5);
+
+  &.active-constructor {
+    background: var(--app-primary-action, #6366F1);
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.25);
+    box-shadow: 0 0 20px rgba(99, 102, 241, 0.55);
+  }
 }
 
 .primary-btn {
@@ -705,11 +760,14 @@
 /* 5. Адаптація Головного екрана для широких екранів (Desktop) */
 @media (min-width: 768px) {
   .top-overlay:not(.sheet-open) {
+    text-align: center;
+
     .search-box,
     .buildings-counter {
       max-width: 520px;
       margin-left: auto;
       margin-right: auto;
+      text-align: left;
     }
   }
 
@@ -724,53 +782,6 @@
 
     &.open {
       transform: translate(-50%, 0);
-    }
-  }
-}
-
-/* 6. Модальне вікно (Bottom Sheet) створення нового об'єкта */
-.create-modal-container {
-  background: var(--app-bg-color, #18181B);
-  color: var(--app-primary-text, #F4F4F5);
-  min-height: 100%;
-  padding: 20px 20px 28px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  box-sizing: border-box;
-
-  .modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-
-    .modal-title {
-      margin: 0;
-      font-family: var(--app-font-title, 'Nunito', sans-serif);
-      font-size: 20px;
-      font-weight: 800;
-      color: var(--app-primary-text, #F4F4F5);
-    }
-
-    .close-modal-btn {
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background: transparent;
-      border: none;
-      color: var(--app-secondary-text, #A1A1AA);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-
-      ion-icon {
-        font-size: 22px;
-      }
-
-      &:active {
-        color: #FFFFFF;
-      }
     }
   }
 }

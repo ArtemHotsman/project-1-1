@@ -15,6 +15,13 @@
       <div class="buildings-counter">
         {{ getBuildingsCounterText() }}
       </div>
+
+      @if (isConstructorMode) {
+        <div class="constructor-banner">
+          <ion-icon name="move-outline"></ion-icon>
+          <span>Режим конструктора: перетягуйте будинки</span>
+        </div>
+      }
     } @else {
       <!-- Панель при відкритій шторці: кнопка повернення зліва та швидкі кнопки зуму справа -->
       <div class="sheet-top-nav">
@@ -39,6 +46,7 @@
 
   <!-- Інтерактивне полотно мапи (вільне перетягування Pan / Drag мишею та пальцем) -->
   <div
+    #mapViewport
     class="map-viewport"
     (pointerdown)="onPointerDown($event)"
     (pointermove)="onPointerMove($event)"
@@ -56,8 +64,14 @@
         <div
           class="building-marker"
           [class.selected]="selectedBuilding?.id === building.id && isBottomSheetOpen"
+          [class.constructor-mode]="isConstructorMode"
+          [class.is-building-dragging]="draggingBuildingId === building.id"
           [style.left.%]="building.x"
           [style.top.%]="building.y"
+          (pointerdown)="onBuildingPointerDown($event, building)"
+          (pointermove)="onBuildingPointerMove($event)"
+          (pointerup)="onBuildingPointerUp($event)"
+          (pointercancel)="onBuildingPointerUp($event)"
           (click)="selectBuilding(building)"
         >
           <div class="house-graphic-wrapper">
@@ -102,7 +116,12 @@
   <div class="map-controls-layer" [class.sheet-open]="isBottomSheetOpen && !!selectedBuilding">
     <!-- Нижні ліві кнопки дій -->
     <div class="action-buttons-left">
-      <button class="circle-btn surface-btn" (click)="showFeatureToast('Режим конструктора')" aria-label="Режим конструктора">
+      <button
+        class="circle-btn surface-btn"
+        [class.active-constructor]="isConstructorMode"
+        (click)="toggleConstructorMode()"
+        aria-label="Режим конструктора"
+      >
         <ion-icon name="apps"></ion-icon>
       </button>
       <button class="circle-btn primary-btn" (click)="openCreateModal()" aria-label="Додати будинок">
@@ -324,8 +343,8 @@
   <ion-modal
     [isOpen]="isCreateModalOpen"
     (didDismiss)="closeCreateModal()"
-    [breakpoints]="[0, 0.72, 0.92]"
-    [initialBreakpoint]="0.72"
+    [breakpoints]="[0, 0.85, 0.96]"
+    [initialBreakpoint]="0.85"
     class="create-building-modal"
   >
     <ng-template>
@@ -373,13 +392,67 @@
           </div>
 
           <div class="edit-field">
+            <label class="field-label">Розташування на карті (клікніть по прев'ю або налаштуйте X% / Y%)</label>
+            <div class="coord-preview-map" (click)="onCreatePreviewClick($event)" title="Клікніть для вибору позиції">
+              @for (b of buildings; track b.id) {
+                <span class="preview-existing-dot" [style.left.%]="b.x" [style.top.%]="b.y"></span>
+              }
+              <span class="preview-target-pin" [style.left.%]="createX" [style.top.%]="createY">
+                <ion-icon name="home"></ion-icon>
+              </span>
+            </div>
+            <div class="coord-controls-row">
+              <div class="coord-control">
+                <span class="coord-label">X: {{ createX }}%</span>
+                <input
+                  type="range"
+                  min="5"
+                  max="95"
+                  [ngModel]="createX"
+                  (ngModelChange)="onCreateCoordChange('x', $event)"
+                  class="coord-slider"
+                />
+                <input
+                  type="number"
+                  min="5"
+                  max="95"
+                  [ngModel]="createX"
+                  (ngModelChange)="onCreateCoordChange('x', $event)"
+                  class="coord-number-input"
+                  aria-label="Координата X у відсотках"
+                />
+              </div>
+              <div class="coord-control">
+                <span class="coord-label">Y: {{ createY }}%</span>
+                <input
+                  type="range"
+                  min="5"
+                  max="95"
+                  [ngModel]="createY"
+                  (ngModelChange)="onCreateCoordChange('y', $event)"
+                  class="coord-slider"
+                />
+                <input
+                  type="number"
+                  min="5"
+                  max="95"
+                  [ngModel]="createY"
+                  (ngModelChange)="onCreateCoordChange('y', $event)"
+                  class="coord-number-input"
+                  aria-label="Координата Y у відсотках"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="edit-field">
             <label class="field-label" for="create-building-notes">Нотатки</label>
             <div class="textarea-wrapper">
               <textarea
                 id="create-building-notes"
                 [(ngModel)]="createNotes"
                 placeholder="Додайте нотатки про об'єкт..."
-                rows="3"
+                rows="2"
                 class="form-textarea"
               ></textarea>
             </div>
