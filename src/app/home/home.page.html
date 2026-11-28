@@ -13,7 +13,7 @@
         />
       </div>
       <div class="buildings-counter">
-        {{ filteredBuildings.length }} будинки на карті
+        {{ getBuildingsCounterText() }}
       </div>
     } @else {
       <!-- Панель при відкритій шторці: кнопка повернення зліва та швидкі кнопки зуму справа -->
@@ -105,7 +105,7 @@
       <button class="circle-btn surface-btn" (click)="showFeatureToast('Режим конструктора')" aria-label="Режим конструктора">
         <ion-icon name="apps"></ion-icon>
       </button>
-      <button class="circle-btn primary-btn" (click)="showFeatureToast('Створення об\'єкта')" aria-label="Додати будинок">
+      <button class="circle-btn primary-btn" (click)="openCreateModal()" aria-label="Додати будинок">
         <ion-icon name="add"></ion-icon>
       </button>
     </div>
@@ -174,7 +174,7 @@
             </div>
             <p class="card-desc" [class.no-data]="!currentSchedule">
               @if (currentSchedule) {
-                {{ currentSchedule.startTime }} - {{ currentSchedule.endTime }}
+                {{ currentSchedule.endTime ? currentSchedule.startTime + ' - ' + currentSchedule.endTime : currentSchedule.startTime }}
               } @else {
                 Записів на цю дату немає
               }
@@ -317,6 +317,89 @@
         doneText="Обрати"
         cancelText="Скасувати"
       ></ion-datetime>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Модальне вікно (Bottom Sheet) створення нового об'єкта -->
+  <ion-modal
+    [isOpen]="isCreateModalOpen"
+    (didDismiss)="closeCreateModal()"
+    [breakpoints]="[0, 0.72, 0.92]"
+    [initialBreakpoint]="0.72"
+    class="create-building-modal"
+  >
+    <ng-template>
+      <div class="create-modal-container">
+        <div class="modal-header">
+          <h2 class="modal-title">Новий об'єкт</h2>
+          <button
+            type="button"
+            class="close-modal-btn"
+            (click)="closeCreateModal()"
+            aria-label="Закрити вікно створення"
+          >
+            <ion-icon name="close"></ion-icon>
+          </button>
+        </div>
+
+        <div class="edit-form">
+          <div class="edit-field">
+            <label class="field-label" for="create-building-name">Назва об'єкта</label>
+            <div class="input-wrapper">
+              <ion-icon name="business-outline" class="input-icon"></ion-icon>
+              <input
+                id="create-building-name"
+                type="text"
+                [(ngModel)]="createName"
+                (ngModelChange)="createValidationError = ''"
+                placeholder="Наприклад: Буд 4"
+                class="form-input"
+              />
+            </div>
+          </div>
+
+          <div class="edit-field">
+            <label class="field-label" for="create-building-schedule">Графік роботи</label>
+            <div class="input-wrapper">
+              <ion-icon name="time-outline" class="input-icon"></ion-icon>
+              <input
+                id="create-building-schedule"
+                type="text"
+                [(ngModel)]="createSchedule"
+                placeholder="Наприклад: 09:00 - 18:00"
+                class="form-input"
+              />
+            </div>
+          </div>
+
+          <div class="edit-field">
+            <label class="field-label" for="create-building-notes">Нотатки</label>
+            <div class="textarea-wrapper">
+              <textarea
+                id="create-building-notes"
+                [(ngModel)]="createNotes"
+                placeholder="Додайте нотатки про об'єкт..."
+                rows="3"
+                class="form-textarea"
+              ></textarea>
+            </div>
+          </div>
+
+          @if (createValidationError) {
+            <p class="validation-error">{{ createValidationError }}</p>
+          }
+
+          <div class="edit-actions-row">
+            <button type="button" class="action-btn cancel-btn" (click)="closeCreateModal()">
+              <span>Скасувати</span>
+            </button>
+            <button type="button" class="action-btn save-btn" (click)="saveNewBuilding()">
+              <ion-icon name="checkmark-outline" class="save-icon"></ion-icon>
+              <span>Створити</span>
+            </button>
+          </div>
+        </div>
+      </div>
     </ng-template>
   </ion-modal>
 </ion-content>

@@ -41,6 +41,7 @@
       font-family: var(--ion-font-family);
       font-size: 15px;
       color: var(--app-primary-text, #F4F4F5);
+      user-select: text;
 
       &::placeholder {
         color: var(--app-secondary-text, #A1A1AA);
@@ -74,9 +75,10 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      pointer-events: auto;
+      pointer-events: none;
 
       .mini-btn {
+        pointer-events: auto;
         width: 40px;
         height: 40px;
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
@@ -157,11 +159,13 @@
     justify-content: center;
     border-radius: 14px;
     transition: all 0.22s ease;
+    pointer-events: none;
 
     .isometric-house {
       width: 64px;
       height: 64px;
       filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.5));
+      pointer-events: none;
     }
   }
 
@@ -174,6 +178,7 @@
     padding: 2px 8px;
     border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.05);
+    pointer-events: none;
   }
 
   /* Активний стан за зразком 03 / Позначки будинків */
@@ -254,6 +259,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  pointer-events: none;
 }
 
 .zoom-stack-right {
@@ -483,200 +489,287 @@
         background: #575ae4;
       }
     }
+  }
+}
 
-    /* Форма редагування */
-    &.edit-form {
-      gap: 14px;
+/* Спільні стилі форм (редагування у шторці та створення у модальному вікні) */
+.edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 
-      .edit-field {
+  .edit-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    .field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--app-secondary-text, #A1A1AA);
+      padding-left: 2px;
+    }
+
+    .input-wrapper {
+      background: var(--app-surface-color, #27272A);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      transition: border-color 0.2s ease;
+
+      &:focus-within {
+        border-color: var(--app-primary-action, #6366F1);
+      }
+
+      .input-icon {
+        font-size: 18px;
+        color: var(--app-secondary-text, #A1A1AA);
+        margin-right: 10px;
+        flex-shrink: 0;
+      }
+
+      .form-input {
+        flex: 1;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        outline: none;
+        font-family: var(--ion-font-family);
+        font-size: 14px;
+        color: var(--app-primary-text, #F4F4F5);
+        user-select: text;
+
+        &::placeholder {
+          color: rgba(161, 161, 170, 0.6);
+        }
+      }
+
+      &.clickable-input {
+        cursor: pointer;
+
+        .form-display-value {
+          font-size: 14px;
+          font-weight: 600;
+          color: var(--app-primary-text, #F4F4F5);
+          letter-spacing: 0.3px;
+        }
+      }
+    }
+
+    .time-inputs-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+
+      .time-field-wrapper {
+        flex: 1;
         display: flex;
-        flex-direction: column;
-        gap: 6px;
+        align-items: center;
+        background: var(--app-surface-color, #27272A);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        padding: 0 10px;
+        height: 44px;
 
-        .field-label {
-          font-size: 12px;
-          font-weight: 600;
+        .sub-label {
+          font-size: 11px;
           color: var(--app-secondary-text, #A1A1AA);
-          padding-left: 2px;
+          margin-right: 6px;
+          font-weight: 500;
         }
 
-        .input-wrapper {
-          background: var(--app-surface-color, #27272A);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          border-radius: 14px;
-          height: 48px;
-          display: flex;
-          align-items: center;
-          padding: 0 14px;
-          transition: border-color 0.2s ease;
-
-          &:focus-within {
-            border-color: var(--app-primary-action, #6366F1);
-          }
-
-          .input-icon {
-            font-size: 18px;
-            color: var(--app-secondary-text, #A1A1AA);
-            margin-right: 10px;
-          }
-
-          .form-input {
-            flex: 1;
-            background: transparent;
-            border: none;
-            outline: none;
-            font-family: var(--ion-font-family);
-            font-size: 14px;
-            color: var(--app-primary-text, #F4F4F5);
-
-            &::placeholder {
-              color: rgba(161, 161, 170, 0.6);
-            }
-          }
-
-          &.clickable-input {
-            cursor: pointer;
-
-            .form-display-value {
-              font-size: 14px;
-              font-weight: 600;
-              color: var(--app-primary-text, #F4F4F5);
-              letter-spacing: 0.3px;
-            }
-          }
-        }
-
-        .time-inputs-row {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-
-          .time-field-wrapper {
-            flex: 1;
-            display: flex;
-            align-items: center;
-            background: var(--app-surface-color, #27272A);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 12px;
-            padding: 0 10px;
-            height: 44px;
-
-            .sub-label {
-              font-size: 11px;
-              color: var(--app-secondary-text, #A1A1AA);
-              margin-right: 6px;
-              font-weight: 500;
-            }
-
-            .time-input {
-              flex: 1;
-              border: none;
-              background: transparent;
-              color: var(--app-primary-text, #F4F4F5);
-              font-size: 14px;
-              font-weight: 600;
-              outline: none;
-              font-family: var(--ion-font-family);
-
-              &::-webkit-calendar-picker-indicator {
-                filter: invert(1);
-                cursor: pointer;
-              }
-            }
-          }
-
-          .time-separator {
-            color: var(--app-secondary-text, #A1A1AA);
-            font-weight: 700;
-          }
-        }
-
-        .time-preview-badge {
-          font-size: 12px;
-          color: var(--app-primary-action, #6366F1);
+        .time-input {
+          flex: 1;
+          border: none;
+          background: transparent;
+          color: var(--app-primary-text, #F4F4F5);
+          font-size: 14px;
           font-weight: 600;
-          padding-left: 2px;
-          margin-top: 2px;
-        }
+          outline: none;
+          font-family: var(--ion-font-family);
 
-        .textarea-wrapper {
-          background: var(--app-surface-color, #27272A);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          border-radius: 14px;
-          padding: 12px 14px;
-          transition: border-color 0.2s ease;
-
-          &:focus-within {
-            border-color: var(--app-primary-action, #6366F1);
-          }
-
-          .form-textarea {
-            width: 100%;
-            background: transparent;
-            border: none;
-            outline: none;
-            font-family: var(--ion-font-family);
-            font-size: 14px;
-            color: var(--app-primary-text, #F4F4F5);
-            resize: none;
-            line-height: 1.4;
-
-            &::placeholder {
-              color: rgba(161, 161, 170, 0.6);
-            }
+          &::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+            cursor: pointer;
           }
         }
       }
 
-      .edit-actions-row {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        margin-top: 6px;
+      .time-separator {
+        color: var(--app-secondary-text, #A1A1AA);
+        font-weight: 700;
+      }
+    }
 
-        .action-btn {
-          flex: 1;
-          height: 48px;
-          border-radius: 14px;
-          font-family: var(--app-font-title, 'Nunito', sans-serif);
-          font-weight: 700;
-          font-size: 14px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          cursor: pointer;
-          transition: transform 0.15s ease, background 0.15s ease;
+    .time-preview-badge {
+      font-size: 12px;
+      color: var(--app-primary-action, #6366F1);
+      font-weight: 600;
+      padding-left: 2px;
+      margin-top: 2px;
+    }
 
-          &:active {
-            transform: scale(0.98);
-          }
+    .textarea-wrapper {
+      background: var(--app-surface-color, #27272A);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 12px 14px;
+      transition: border-color 0.2s ease;
+
+      &:focus-within {
+        border-color: var(--app-primary-action, #6366F1);
+      }
+
+      .form-textarea {
+        width: 100%;
+        background: transparent;
+        border: none;
+        outline: none;
+        font-family: var(--ion-font-family);
+        font-size: 14px;
+        color: var(--app-primary-text, #F4F4F5);
+        resize: none;
+        line-height: 1.4;
+        user-select: text;
+
+        &::placeholder {
+          color: rgba(161, 161, 170, 0.6);
         }
+      }
+    }
+  }
 
-        .cancel-btn {
-          background: var(--app-surface-color, #27272A);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          color: var(--app-primary-text, #F4F4F5);
+  .validation-error {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--app-alert-color, #EF4444);
+    padding-left: 2px;
+  }
 
-          &:active {
-            background: #323236;
-          }
-        }
+  .edit-actions-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 6px;
 
-        .save-btn {
-          background: var(--app-primary-action, #6366F1);
-          border: none;
-          color: #FFFFFF;
-          box-shadow: 0 4px 16px rgba(99, 102, 241, 0.4);
+    .action-btn {
+      flex: 1;
+      height: 48px;
+      border-radius: 14px;
+      font-family: var(--app-font-title, 'Nunito', sans-serif);
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease;
 
-          .save-icon {
-            font-size: 18px;
-          }
+      &:active {
+        transform: scale(0.98);
+      }
+    }
 
-          &:active {
-            background: #575ae4;
-          }
-        }
+    .cancel-btn {
+      background: var(--app-surface-color, #27272A);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--app-primary-text, #F4F4F5);
+
+      &:active {
+        background: #323236;
+      }
+    }
+
+    .save-btn {
+      background: var(--app-primary-action, #6366F1);
+      border: none;
+      color: #FFFFFF;
+      box-shadow: 0 4px 16px rgba(99, 102, 241, 0.4);
+
+      .save-icon {
+        font-size: 18px;
+      }
+
+      &:active {
+        background: #575ae4;
+      }
+    }
+  }
+}
+
+/* 5. Адаптація Головного екрана для широких екранів (Desktop) */
+@media (min-width: 768px) {
+  .top-overlay:not(.sheet-open) {
+    .search-box,
+    .buildings-counter {
+      max-width: 520px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+  }
+
+  .bottom-sheet-panel {
+    left: 50%;
+    right: auto;
+    width: min(560px, calc(100% - 32px));
+    max-height: 74vh;
+    transform: translate(-50%, 105%);
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    border-right: 1px solid rgba(255, 255, 255, 0.1);
+
+    &.open {
+      transform: translate(-50%, 0);
+    }
+  }
+}
+
+/* 6. Модальне вікно (Bottom Sheet) створення нового об'єкта */
+.create-modal-container {
+  background: var(--app-bg-color, #18181B);
+  color: var(--app-primary-text, #F4F4F5);
+  min-height: 100%;
+  padding: 20px 20px 28px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-sizing: border-box;
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    .modal-title {
+      margin: 0;
+      font-family: var(--app-font-title, 'Nunito', sans-serif);
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--app-primary-text, #F4F4F5);
+    }
+
+    .close-modal-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      color: var(--app-secondary-text, #A1A1AA);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+
+      ion-icon {
+        font-size: 22px;
+      }
+
+      &:active {
+        color: #FFFFFF;
       }
     }
   }

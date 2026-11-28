@@ -93,8 +93,9 @@ ion-modal.datetime-modal {
   --max-width: 360px;
 }
 
-/* Bottom sheet модального вікна редагування профілю */
-ion-modal.profile-edit-modal {
+/* Bottom sheet модального вікна редагування профілю та створення об'єкта */
+ion-modal.profile-edit-modal,
+ion-modal.create-building-modal {
   --background: #18181B;
   --border-radius: 24px 24px 0 0;
   --box-shadow: 0 -12px 38px rgba(0, 0, 0, 0.7);
@@ -105,5 +106,10 @@ ion-modal.profile-edit-modal {
     width: 42px;
     height: 4px;
     margin-top: 10px;
+  }
+
+  @media (min-width: 768px) {
+    --max-width: 520px;
+    --border-radius: 24px;
   }
 }

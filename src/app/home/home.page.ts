@@ -34,6 +34,13 @@ export class HomePage implements OnInit {
   editEndTime = '18:00';
   editNotes = '';
 
+  // Стан режиму створення нового об'єкта
+  isCreateModalOpen = false;
+  createName = '';
+  createSchedule = '09:00 - 18:00';
+  createNotes = '';
+  createValidationError = '';
+
   // Керування інтерактивною картою-заглушкою (Pan & Zoom)
   zoomLevel = 1.0;
   panX = 0;
@@ -41,6 +48,9 @@ export class HomePage implements OnInit {
   isDragging = false;
   hasPanned = false;
 
+  private isPointerDown = false;
+  private activePointerId: number | null = null;
+  private pointerCaptureTarget: HTMLElement | null = null;
   private startX = 0;
   private startY = 0;
   private initialPanX = 0;
@@ -56,7 +66,7 @@ export class HomePage implements OnInit {
   loadBuildings() {
     this.plannerService.getBuildings().subscribe(data => {
       this.buildings = data;
-      this.filteredBuildings = [...data];
+      this.applySearchFilter();
       // Оновлюємо вибраний об'єкт, якщо він уже відкритий
       if (this.selectedBuilding) {
         const updated = data.find(b => b.id === this.selectedBuilding?.id);
@@ -69,49 +79,75 @@ export class HomePage implements OnInit {
   }
 
   onSearch(event: any) {
-    const query = (event?.target?.value || '').trim().toLowerCase();
-    this.searchQuery = query;
+    this.searchQuery = (event?.target?.value || '').trim().toLowerCase();
+    this.applySearchFilter();
+  }
 
-    if (!query) {
+  private applySearchFilter() {
+    if (!this.searchQuery) {
       this.filteredBuildings = [...this.buildings];
       return;
     }
 
     this.filteredBuildings = this.buildings.filter(b =>
-      b.name.toLowerCase().includes(query) ||
-      b.address.toLowerCase().includes(query)
+      b.name.toLowerCase().includes(this.searchQuery) ||
+      (b.address || '').toLowerCase().includes(this.searchQuery)
     );
   }
 
-  // Обробка переміщення карти (Pan / Drag)
+  getBuildingsCounterText(): string {
+    const count = this.filteredBuildings.length;
+    const mod100 = count % 100;
+    const mod10 = count % 10;
+    let noun = 'будинків';
+
+    if (mod100 < 11 || mod100 > 14) {
+      if (mod10 === 1) {
+        noun = 'будинок';
+      } else if (mod10 >= 2 && mod10 <= 4) {
+        noun = 'будинки';
+      }
+    }
+
+    return `${count} ${noun} на карті`;
+  }
+
+  // Обробка переміщення карти (Pan / Drag) без перехоплення кліку на маркерах
   onPointerDown(event: PointerEvent) {
     if (event.button !== 0) return;
 
-    this.isDragging = true;
+    this.isPointerDown = true;
+    this.isDragging = false;
     this.hasPanned = false;
+    this.activePointerId = event.pointerId;
+    this.pointerCaptureTarget = event.currentTarget as HTMLElement;
     this.startX = event.clientX;
     this.startY = event.clientY;
     this.initialPanX = this.panX;
     this.initialPanY = this.panY;
-
-    const target = event.currentTarget as HTMLElement;
-    if (target && target.setPointerCapture) {
-      try {
-        target.setPointerCapture(event.pointerId);
-      } catch {
-        // Fallback
-      }
-    }
   }
 
   onPointerMove(event: PointerEvent) {
-    if (!this.isDragging) return;
+    if (!this.isPointerDown || event.pointerId !== this.activePointerId) return;
 
     const dx = event.clientX - this.startX;
     const dy = event.clientY - this.startY;
 
-    if (!this.hasPanned && Math.hypot(dx, dy) > 5) {
+    if (!this.hasPanned) {
+      if (Math.hypot(dx, dy) <= 6) {
+        return;
+      }
+
       this.hasPanned = true;
+      this.isDragging = true;
+
+      if (this.pointerCaptureTarget && this.pointerCaptureTarget.setPointerCapture) {
+        try {
+          this.pointerCaptureTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // Fallback
+        }
+      }
     }
 
     this.panX = Math.round(this.initialPanX + dx);
@@ -119,21 +155,30 @@ export class HomePage implements OnInit {
   }
 
   onPointerUp(event: PointerEvent) {
-    if (!this.isDragging) return;
+    if (!this.isPointerDown || event.pointerId !== this.activePointerId) return;
 
+    const wasPanned = this.hasPanned;
+    this.isPointerDown = false;
     this.isDragging = false;
-    const target = event.currentTarget as HTMLElement;
-    if (target && target.releasePointerCapture) {
+
+    if (this.pointerCaptureTarget && this.pointerCaptureTarget.hasPointerCapture?.(event.pointerId)) {
       try {
-        target.releasePointerCapture(event.pointerId);
+        this.pointerCaptureTarget.releasePointerCapture(event.pointerId);
       } catch {
         // Fallback
       }
     }
 
-    setTimeout(() => {
+    this.activePointerId = null;
+    this.pointerCaptureTarget = null;
+
+    if (wasPanned) {
+      setTimeout(() => {
+        this.hasPanned = false;
+      }, 60);
+    } else {
       this.hasPanned = false;
-    }, 60);
+    }
   }
 
   onWheel(event: WheelEvent) {
@@ -218,8 +263,8 @@ export class HomePage implements OnInit {
     this.editIsoDate = this.currentCardIsoDate;
 
     if (this.currentSchedule) {
-      this.editStartTime = this.currentSchedule.startTime;
-      this.editEndTime = this.currentSchedule.endTime;
+      this.editStartTime = this.currentSchedule.startTime || '09:00';
+      this.editEndTime = this.currentSchedule.endTime || '18:00';
       this.editNotes = this.currentSchedule.notes;
     } else {
       this.editStartTime = '09:00';
@@ -228,6 +273,37 @@ export class HomePage implements OnInit {
     }
 
     this.isEditing = true;
+  }
+
+  // Відкриття модального вікна створення нового об'єкта
+  openCreateModal() {
+    this.createName = '';
+    this.createSchedule = '09:00 - 18:00';
+    this.createNotes = '';
+    this.createValidationError = '';
+    this.isCreateModalOpen = true;
+  }
+
+  closeCreateModal() {
+    this.isCreateModalOpen = false;
+    this.createValidationError = '';
+  }
+
+  saveNewBuilding() {
+    const trimmedName = this.createName.trim();
+    if (!trimmedName) {
+      this.createValidationError = 'Введіть назву об\'єкта';
+      return;
+    }
+
+    this.searchQuery = '';
+    this.plannerService
+      .createBuilding(trimmedName, this.createSchedule, this.createNotes, this.currentCardIsoDate)
+      .subscribe(() => {
+        this.isCreateModalOpen = false;
+        this.createValidationError = '';
+        this.showToast('Об\'єкт створено');
+      });
   }
 
   // Скасування редагування

@@ -11,8 +11,8 @@ export class MockPlannerService {
   // MOCK DATA
   // ==========================================
 
-  // MOCK DATA: Список об'єктів (будинків) на карті зі словником розкладів за ISO-датами
-  private buildings: Building[] = [
+  // MOCK DATA: Початковий список об'єктів (будинків) на карті зі словником розкладів за ISO-датами
+  private readonly defaultBuildings: Building[] = [
     {
       id: 'bud-1',
       name: 'Буд 1',
@@ -117,6 +117,7 @@ export class MockPlannerService {
     }
   ];
 
+  private readonly buildingsStorageKey = 'planner_buildings';
   private readonly profileStorageKey = 'planner_user_profile';
 
   // MOCK DATA: Профіль користувача за замовчуванням
@@ -126,6 +127,7 @@ export class MockPlannerService {
     email: 'kn253_gai@student.ztu.edu.ua'
   };
 
+  private buildings: Building[] = this.loadStoredBuildings();
   private buildings$ = new BehaviorSubject<Building[]>([...this.buildings]);
   private userProfile$ = new BehaviorSubject<UserProfile>(this.loadStoredProfile());
 
@@ -188,10 +190,53 @@ export class MockPlannerService {
 
     const updatedBuilding = JSON.parse(JSON.stringify(this.buildings[bIndex]));
 
+    this.saveBuildingsToStorage();
+
     // Оповіщаємо про зміни
     this.buildings$.next([...this.buildings]);
 
     return of({ building: updatedBuilding, schedule: newSchedule });
+  }
+
+  // Створення нового об'єкта на карті з реактивним оновленням та збереженням у localStorage
+  createBuilding(
+    name: string,
+    workSchedule: string,
+    notes: string,
+    isoDate: string = '2026-10-03'
+  ): Observable<Building> {
+    const cleanName = name.trim() || `Буд ${this.buildings.length + 1}`;
+    const cleanDate = isoDate.trim() || '2026-10-03';
+    const { startTime, endTime } = this.parseWorkSchedule(workSchedule);
+    const cleanNotes = notes.trim();
+    const coords = this.getNextBuildingCoordinates();
+
+    const newBuilding: Building = {
+      id: `bud-${Date.now()}`,
+      name: cleanName,
+      address: '',
+      x: coords.x,
+      y: coords.y,
+      schedules: {
+        [cleanDate]: {
+          date: cleanDate,
+          startTime,
+          endTime,
+          notes: cleanNotes
+        }
+      },
+      defaultSchedule: {
+        startTime,
+        endTime,
+        notes: cleanNotes
+      }
+    };
+
+    this.buildings = [...this.buildings, newBuilding];
+    this.saveBuildingsToStorage();
+    this.buildings$.next([...this.buildings]);
+
+    return of(JSON.parse(JSON.stringify(newBuilding)));
   }
 
   // Динамічне формування подій для Загального розкладу на вибрану ISO-дату
@@ -291,5 +336,76 @@ export class MockPlannerService {
     }
 
     return { ...this.defaultUserProfile };
+  }
+
+  private parseWorkSchedule(workSchedule: string): { startTime: string; endTime: string } {
+    const raw = (workSchedule || '').trim() || '09:00 - 18:00';
+    const match = raw.match(/^(\d{1,2}:\d{2})\s*[-–—]\s*(\d{1,2}:\d{2})$/);
+    if (match) {
+      return {
+        startTime: match[1].padStart(5, '0'),
+        endTime: match[2].padStart(5, '0')
+      };
+    }
+    return {
+      startTime: raw,
+      endTime: ''
+    };
+  }
+
+  private getNextBuildingCoordinates(): { x: number; y: number } {
+    const candidates: Array<{ x: number; y: number }> = [
+      { x: 66, y: 28 },
+      { x: 50, y: 50 },
+      { x: 74, y: 70 },
+      { x: 48, y: 28 },
+      { x: 24, y: 52 },
+      { x: 64, y: 40 },
+      { x: 52, y: 68 },
+      { x: 36, y: 44 },
+      { x: 58, y: 34 },
+      { x: 42, y: 60 }
+    ];
+
+    let bestSlot = candidates[0];
+    let bestMinDistance = -1;
+
+    for (const slot of candidates) {
+      const minDistance = this.buildings.reduce((min, b) => {
+        const dist = Math.hypot(slot.x - b.x, slot.y - b.y);
+        return Math.min(min, dist);
+      }, Number.POSITIVE_INFINITY);
+
+      if (minDistance > bestMinDistance) {
+        bestMinDistance = minDistance;
+        bestSlot = slot;
+      }
+    }
+
+    return bestSlot;
+  }
+
+  private loadStoredBuildings(): Building[] {
+    try {
+      const raw = localStorage.getItem(this.buildingsStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Повертаємо mock-дані за замовчуванням при помилці читання localStorage
+    }
+
+    return JSON.parse(JSON.stringify(this.defaultBuildings));
+  }
+
+  private saveBuildingsToStorage(): void {
+    try {
+      localStorage.setItem(this.buildingsStorageKey, JSON.stringify(this.buildings));
+    } catch {
+      // Ігноруємо помилку доступу до localStorage
+    }
   }
 }
