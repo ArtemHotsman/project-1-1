@@ -37,7 +37,7 @@
     background: transparent;
     border: none;
     color: var(--app-secondary-text, #A1A1AA);
-    font-size: 18px;
+    font-size: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -45,6 +45,13 @@
     padding: 6px;
     border-radius: 50%;
     transition: color 0.15s ease, background 0.15s ease;
+
+    ion-icon {
+      font-size: 20px;
+      display: block;
+      width: 20px;
+      height: 20px;
+    }
 
     &:active {
       color: #FFFFFF;
@@ -105,6 +112,9 @@
 
     ion-icon {
       font-size: 15px;
+      display: block;
+      width: 15px;
+      height: 15px;
       color: var(--app-primary-action, #6366F1);
     }
 
@@ -221,6 +231,9 @@
 
     .btn-icon {
       font-size: 18px;
+      display: block;
+      width: 18px;
+      height: 18px;
       color: var(--app-secondary-text, #A1A1AA);
     }
 

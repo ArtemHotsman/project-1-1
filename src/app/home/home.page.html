@@ -23,12 +23,8 @@
         </div>
       }
     } @else {
-      <!-- Панель при відкритій шторці: кнопка повернення зліва та швидкі кнопки зуму справа -->
+      <!-- Панель при відкритій шторці: лише швидкі кнопки зуму справа -->
       <div class="sheet-top-nav">
-        <button class="circle-btn back-btn" (click)="closeBottomSheet()" aria-label="Назад до огляду карти">
-          <ion-icon name="chevron-back-outline"></ion-icon>
-        </button>
-
         <div class="sheet-top-zoom">
           <button class="circle-btn surface-btn mini-btn" (click)="zoomIn()" aria-label="Збільшити масштаб">
             <ion-icon name="add"></ion-icon>
@@ -107,6 +103,18 @@
           <div class="building-label">
             {{ building.name }}
           </div>
+
+          @if (isConstructorMode) {
+            <button
+              type="button"
+              class="marker-delete-btn"
+              (pointerdown)="$event.stopPropagation()"
+              (click)="$event.stopPropagation(); confirmDeleteBuilding(building)"
+              aria-label="Видалити будинок {{ building.name }}"
+            >
+              <ion-icon name="close"></ion-icon>
+            </button>
+          }
         </div>
       }
     </div>

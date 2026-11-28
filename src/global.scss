@@ -114,6 +114,21 @@ ion-modal.create-building-modal {
   }
 }
 
+/* Dark Alert для підтвердження видалення будинку */
+ion-alert.dark-alert {
+  --background: #27272A;
+  --message-color: #A1A1AA;
+  --header-color: #F4F4F5;
+
+  .alert-btn-danger {
+    color: var(--app-alert-color, #EF4444) !important;
+  }
+
+  .alert-button-role-destructive {
+    color: var(--app-alert-color, #EF4444) !important;
+  }
+}
+
 /* Вміст модального вікна створення нового об'єкта */
 .create-modal-container {
   background: var(--app-bg-color, #18181B);

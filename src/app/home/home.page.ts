@@ -1,5 +1,5 @@
 import { Component, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
-import { ToastController } from '@ionic/angular';
+import { AlertController, ToastController } from '@ionic/angular';
 import { Building, BuildingDateSchedule, shiftIsoDate, toDisplayDate } from '../models/planner.models';
 import { MockPlannerService } from '../services/mock-planner.service';
 
@@ -13,6 +13,7 @@ export class HomePage implements OnInit {
 
   private plannerService = inject(MockPlannerService);
   private toastCtrl = inject(ToastController);
+  private alertCtrl = inject(AlertController);
 
   @ViewChild('mapViewport') mapViewportRef?: ElementRef<HTMLDivElement>;
 
@@ -503,6 +504,32 @@ export class HomePage implements OnInit {
     this.zoomLevel = 1.0;
     this.panX = 0;
     this.panY = 0;
+  }
+
+  // Підтвердження видалення будинку з карти в режимі конструктора
+  async confirmDeleteBuilding(building: Building) {
+    const alert = await this.alertCtrl.create({
+      header: 'Видалити будинок?',
+      message: `Об'єкт «${building.name}» буде видалено з карти.`,
+      cssClass: 'dark-alert',
+      buttons: [
+        { text: 'Скасувати', role: 'cancel' },
+        {
+          text: 'Видалити',
+          role: 'destructive',
+          cssClass: 'alert-btn-danger',
+          handler: () => {
+            this.plannerService.deleteBuilding(building.id).subscribe(() => {
+              if (this.selectedBuilding?.id === building.id) {
+                this.closeBottomSheet();
+              }
+              this.showToast('Об\'єкт видалено');
+            });
+          }
+        }
+      ]
+    });
+    await alert.present();
   }
 
   async showToast(message: string) {

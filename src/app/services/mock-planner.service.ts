@@ -243,6 +243,16 @@ export class MockPlannerService {
     return of(JSON.parse(JSON.stringify(newBuilding)));
   }
 
+  // Видалення будинку з карти за ID із збереженням у localStorage
+  deleteBuilding(buildingId: string): Observable<boolean> {
+    const before = this.buildings.length;
+    this.buildings = this.buildings.filter(b => b.id !== buildingId);
+    if (this.buildings.length === before) return of(false);
+    this.saveBuildingsToStorage();
+    this.buildings$.next([...this.buildings]);
+    return of(true);
+  }
+
   // Оновлення координат будинку (для режиму конструктора) із збереженням у localStorage
   updateBuildingCoordinates(buildingId: string, x: number, y: number): Observable<Building | null> {
     const bIndex = this.buildings.findIndex(b => b.id === buildingId);
