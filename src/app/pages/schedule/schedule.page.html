@@ -43,12 +43,25 @@
       <div class="events-list">
         @for (item of events; track item.id; let last = $last) {
           <div class="event-item-wrapper">
-            <div class="event-item">
-              <div class="event-time">{{ item.time }}</div>
+            <div
+              class="event-item clickable-event"
+              role="button"
+              tabindex="0"
+              (click)="openEventOnMap(item)"
+              (keydown.enter)="openEventOnMap(item)"
+              title="Показати на карті"
+            >
+              <div class="event-time">
+                <span>{{ item.time }}</span>
+                @if (item.endTime) {
+                  <span class="event-end-time">{{ item.endTime }}</span>
+                }
+              </div>
               <div class="event-details">
                 <span class="event-building">{{ item.buildingName }}</span>
                 <span class="event-desc">{{ item.description }}</span>
               </div>
+              <ion-icon name="locate-outline" class="event-map-icon"></ion-icon>
             </div>
             @if (!last) {
               <div class="event-divider"></div>

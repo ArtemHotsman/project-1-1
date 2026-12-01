@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { NativePlatformService } from '../../services/native-platform.service';
 
 @Component({
   selector: 'app-tabs',
@@ -7,5 +8,9 @@ import { Component } from '@angular/core';
   standalone: false
 })
 export class TabsPage {
-  constructor() {}
+  private nativePlatform = inject(NativePlatformService);
+
+  onTabChanged() {
+    void this.nativePlatform.selectionChanged();
+  }
 }

@@ -1,8 +1,9 @@
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { ToastController } from '@ionic/angular';
 import { Subscription } from 'rxjs';
-import { UserProfile, computeUserInitials } from '../../models/planner.models';
+import { AppThemeMode, UserProfile, computeUserInitials } from '../../models/planner.models';
 import { MockPlannerService } from '../../services/mock-planner.service';
+import { NativePlatformService } from '../../services/native-platform.service';
 
 interface SettingItem {
   id: string;
@@ -21,8 +22,9 @@ export class ProfilePage implements OnInit, OnDestroy {
   @ViewChild('avatarInput') avatarInputRef?: ElementRef<HTMLInputElement>;
 
   private plannerService = inject(MockPlannerService);
+  private nativePlatform = inject(NativePlatformService);
   private toastCtrl = inject(ToastController);
-  private profileSub?: Subscription;
+  private subscriptions = new Subscription();
 
   userProfile: UserProfile = {
     initials: 'АГ',
@@ -30,6 +32,9 @@ export class ProfilePage implements OnInit, OnDestroy {
     email: 'kn253_gai@student.ztu.edu.ua',
     avatarUrl: null
   };
+
+  currentTheme: AppThemeMode = 'dark';
+  notificationsEnabled = false;
 
   isEditModalOpen = false;
   editName = '';
@@ -49,14 +54,27 @@ export class ProfilePage implements OnInit, OnDestroy {
     return computeUserInitials(this.editName);
   }
 
+  get isLightTheme(): boolean {
+    return this.currentTheme === 'light';
+  }
+
   ngOnInit() {
-    this.profileSub = this.plannerService.getUserProfile().subscribe(profile => {
-      this.userProfile = profile;
-    });
+    this.subscriptions.add(
+      this.plannerService.getUserProfile().subscribe(profile => {
+        this.userProfile = profile;
+      })
+    );
+
+    this.subscriptions.add(
+      this.plannerService.getAppSettings().subscribe(settings => {
+        this.currentTheme = settings.theme;
+        this.notificationsEnabled = settings.notificationsEnabled;
+      })
+    );
   }
 
   ngOnDestroy() {
-    this.profileSub?.unsubscribe();
+    this.subscriptions.unsubscribe();
   }
 
   openEditProfile() {
@@ -72,8 +90,25 @@ export class ProfilePage implements OnInit, OnDestroy {
     this.validationError = '';
   }
 
-  triggerAvatarUpload(target: 'card' | 'modal') {
+  async triggerAvatarUpload(target: 'card' | 'modal') {
     this.avatarUploadTarget = target;
+
+    const nativeResult = await this.nativePlatform.pickAvatarFromNativeCamera();
+    if (nativeResult.status === 'selected') {
+      try {
+        const compressedDataUrl = await this.compressImageSourceToDataUrl(nativeResult.dataUrl, 256, 0.8);
+        this.applyAvatarDataUrl(compressedDataUrl);
+      } catch {
+        await this.presentToast('Не вдалося обробити зображення');
+      }
+      return;
+    }
+
+    if (nativeResult.status === 'cancelled') {
+      return;
+    }
+
+    // Fallback для веб-браузера через прихований <input type="file">
     this.avatarInputRef?.nativeElement?.click();
   }
 
@@ -90,17 +125,25 @@ export class ProfilePage implements OnInit, OnDestroy {
       return;
     }
 
+    const objectUrl = URL.createObjectURL(file);
     try {
-      const compressedDataUrl = await this.compressImageToDataUrl(file, 256, 0.8);
-      if (this.avatarUploadTarget === 'modal') {
-        this.editAvatarUrl = compressedDataUrl;
-      } else {
-        this.plannerService.updateUserAvatar(compressedDataUrl).subscribe(async () => {
-          await this.presentToast('Фото профілю оновлено');
-        });
-      }
+      const compressedDataUrl = await this.compressImageSourceToDataUrl(objectUrl, 256, 0.8);
+      this.applyAvatarDataUrl(compressedDataUrl);
     } catch {
       await this.presentToast('Не вдалося обробити зображення');
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  private applyAvatarDataUrl(compressedDataUrl: string) {
+    void this.nativePlatform.impactLight();
+    if (this.avatarUploadTarget === 'modal') {
+      this.editAvatarUrl = compressedDataUrl;
+    } else {
+      this.plannerService.updateUserAvatar(compressedDataUrl).subscribe(async () => {
+        await this.presentToast('Фото профілю оновлено');
+      });
     }
   }
 
@@ -132,49 +175,86 @@ export class ProfilePage implements OnInit, OnDestroy {
     this.plannerService.updateUserProfile(cleanName, cleanEmail, this.editAvatarUrl).subscribe(async () => {
       this.isEditModalOpen = false;
       this.validationError = '';
+      void this.nativePlatform.impactMedium();
       await this.presentToast('Профіль оновлено');
     });
   }
 
-  private compressImageToDataUrl(file: File, maxSize: number, quality: number): Promise<string> {
+  private compressImageSourceToDataUrl(src: string, maxSize: number, quality: number): Promise<string> {
     return new Promise((resolve, reject) => {
-      const objectUrl = URL.createObjectURL(file);
       const img = new Image();
 
       img.onload = () => {
-        try {
-          const minSide = Math.min(img.width, img.height);
-          const sx = (img.width - minSide) / 2;
-          const sy = (img.height - minSide) / 2;
-          const targetSize = Math.min(maxSize, minSide);
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        const targetSize = Math.min(maxSize, minSide);
 
-          const canvas = document.createElement('canvas');
-          canvas.width = targetSize;
-          canvas.height = targetSize;
+        const canvas = document.createElement('canvas');
+        canvas.width = targetSize;
+        canvas.height = targetSize;
 
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            reject(new Error('Canvas context unavailable'));
-            return;
-          }
-
-          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, targetSize, targetSize);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        } finally {
-          URL.revokeObjectURL(objectUrl);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas context unavailable'));
+          return;
         }
+
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, targetSize, targetSize);
+        resolve(canvas.toDataURL('image/jpeg', quality));
       };
 
       img.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
         reject(new Error('Image load failed'));
       };
 
-      img.src = objectUrl;
+      img.src = src;
     });
   }
 
+  onThemeToggleChange(checked: boolean) {
+    const nextTheme: AppThemeMode = checked ? 'light' : 'dark';
+    if (nextTheme === this.currentTheme) return;
+    this.plannerService.updateTheme(nextTheme);
+    void this.nativePlatform.impactLight();
+    void this.presentToast(nextTheme === 'light' ? 'Увімкнено світлу тему' : 'Увімкнено темну тему');
+  }
+
+  async onNotificationsToggleChange(checked: boolean) {
+    if (checked === this.notificationsEnabled) return;
+    this.plannerService.updateNotificationsEnabled(checked);
+    void this.nativePlatform.impactLight();
+
+    const allEvents = this.plannerService.getAllEventsSnapshot();
+    const syncResult = await this.nativePlatform.syncEventReminders(allEvents, checked);
+
+    if (!checked) {
+      await this.presentToast('Нагадування вимкнено');
+      return;
+    }
+
+    if (syncResult.mode === 'denied') {
+      await this.presentToast('Надайте дозвіл на сповіщення у налаштуваннях пристрою');
+      return;
+    }
+
+    if (syncResult.mode === 'native') {
+      await this.presentToast(`Сповіщення увімкнено (заплановано: ${syncResult.scheduledCount})`);
+      return;
+    }
+
+    await this.presentToast(`Нагадування за 15 хв увімкнено (веб-режим: ${syncResult.scheduledCount} подій)`);
+  }
+
   async onSettingClick(item: SettingItem) {
+    if (item.id === 'general') {
+      this.onThemeToggleChange(this.currentTheme === 'dark');
+      return;
+    }
+    if (item.id === 'notifications') {
+      await this.onNotificationsToggleChange(!this.notificationsEnabled);
+      return;
+    }
     await this.showFeatureToast(item.title);
   }
 
@@ -189,7 +269,7 @@ export class ProfilePage implements OnInit, OnDestroy {
   private async presentToast(message: string) {
     const toast = await this.toastCtrl.create({
       message,
-      duration: 2000,
+      duration: 2200,
       position: 'top',
       cssClass: 'custom-toast'
     });

@@ -12,8 +12,33 @@
           class="search-input"
         />
       </div>
-      <div class="buildings-counter">
-        {{ getBuildingsCounterText() }}
+      <div class="map-meta-bar">
+        <div class="buildings-counter">
+          {{ getBuildingsCounterText() }}
+        </div>
+
+        <div class="map-date-chip">
+          <button type="button" class="chip-arrow-btn" (click)="prevMapDay()" aria-label="Попередній день на карті">
+            <ion-icon name="chevron-back-outline"></ion-icon>
+          </button>
+          <button
+            type="button"
+            class="chip-date-btn"
+            (click)="openMapDatePicker()"
+            title="Оберіть дату для індикаторів завантаженості"
+          >
+            <ion-icon name="calendar-outline"></ion-icon>
+            <span>{{ toDisplay(currentMapIsoDate) }}</span>
+          </button>
+          <button type="button" class="chip-arrow-btn" (click)="nextMapDay()" aria-label="Наступний день на карті">
+            <ion-icon name="chevron-forward-outline"></ion-icon>
+          </button>
+          @if (currentMapIsoDate !== todayIsoDate) {
+            <button type="button" class="chip-today-btn" (click)="selectTodayOnMap()" title="Перейти до сьогоднішньої дати">
+              Сьогодні
+            </button>
+          }
+        </div>
       </div>
 
       @if (isConstructorMode) {
@@ -54,12 +79,15 @@
       class="map-canvas"
       [style.transform]="'translate3d(' + panX + 'px, ' + panY + 'px, 0) scale(' + zoomLevel + ')'"
       [class.is-dragging]="isDragging"
+      [class.is-programmatic-pan]="isProgrammaticPan"
     >
       <!-- Інтерактивні маркери будинків -->
       @for (building of filteredBuildings; track building.id) {
         <div
           class="building-marker"
           [class.selected]="selectedBuilding?.id === building.id && isBottomSheetOpen"
+          [class.focused-highlight]="highlightedBuildingId === building.id"
+          [class.has-active-event]="workloadMap[building.id]?.hasActiveNow"
           [class.constructor-mode]="isConstructorMode"
           [class.is-building-dragging]="draggingBuildingId === building.id"
           [style.left.%]="building.x"
@@ -98,6 +126,19 @@
               <line x1="24" y1="18" x2="24" y2="31" stroke="rgba(165, 180, 252, 0.5)" stroke-width="1"/>
               <line x1="52" y1="18" x2="52" y2="31" stroke="rgba(165, 180, 252, 0.5)" stroke-width="1"/>
             </svg>
+
+            @if ((workloadMap[building.id]?.count || 0) > 0 && !isConstructorMode) {
+              <span
+                class="marker-workload-badge"
+                [class.active-now]="workloadMap[building.id]?.hasActiveNow"
+                [title]="workloadMap[building.id]?.hasActiveNow ? 'Активна подія зараз' : 'Заплановані події'"
+              >
+                @if (workloadMap[building.id]?.hasActiveNow) {
+                  <span class="active-live-dot"></span>
+                }
+                <span>{{ workloadMap[building.id].count }}</span>
+              </span>
+            }
           </div>
 
           <div class="building-label">
@@ -223,6 +264,114 @@
             </p>
           </div>
 
+          <!-- Блок 3: Події на обрану дату -->
+          @if (currentBuildingEvents.length > 0) {
+            <div class="info-card events-summary-card">
+              <div class="card-header">
+                <ion-icon name="calendar-number-outline" class="card-icon"></ion-icon>
+                <span class="card-title">Події на {{ toDisplay(currentCardIsoDate) }} ({{ currentBuildingEvents.length }})</span>
+              </div>
+              <div class="sheet-events-list">
+                @for (evt of currentBuildingEvents; track evt.id) {
+                  <div class="sheet-event-row">
+                    <span class="sheet-event-time">{{ evt.startTime }}{{ evt.endTime ? ' - ' + evt.endTime : '' }}</span>
+                    <span class="sheet-event-title">{{ evt.description }}</span>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          <!-- Компактна форма додавання події на цю дату -->
+          @if (!isAddingEvent) {
+            <button type="button" class="add-event-action-btn" (click)="openAddEventForm()">
+              <ion-icon name="add-circle-outline" class="add-event-icon"></ion-icon>
+              <span>+ Додати подію на цю дату</span>
+            </button>
+          } @else {
+            <div class="inline-event-form">
+              <div class="inline-form-header">
+                <span class="inline-form-title">Нова подія на {{ toDisplay(currentCardIsoDate) }}</span>
+                <button type="button" class="inline-close-btn" (click)="cancelAddEventForm()" aria-label="Закрити форму події">
+                  <ion-icon name="close"></ion-icon>
+                </button>
+              </div>
+
+              <div class="edit-form">
+                <div class="edit-field">
+                  <div class="time-inputs-row">
+                    <div class="time-field-wrapper">
+                      <span class="sub-label">Початок:</span>
+                      <input
+                        type="time"
+                        [(ngModel)]="newEventStartTime"
+                        (ngModelChange)="onNewEventFieldChange()"
+                        class="form-input time-input"
+                      />
+                    </div>
+                    <span class="time-separator">—</span>
+                    <div class="time-field-wrapper">
+                      <span class="sub-label">Кінець:</span>
+                      <input
+                        type="time"
+                        [(ngModel)]="newEventEndTime"
+                        (ngModelChange)="onNewEventFieldChange()"
+                        class="form-input time-input"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="edit-field">
+                  <div class="input-wrapper">
+                    <ion-icon name="create-outline" class="input-icon"></ion-icon>
+                    <input
+                      type="text"
+                      [(ngModel)]="newEventTitle"
+                      (ngModelChange)="onNewEventFieldChange()"
+                      placeholder="Назва або опис події"
+                      class="form-input"
+                    />
+                  </div>
+                </div>
+
+                @if (eventValidationError) {
+                  <p class="validation-error">{{ eventValidationError }}</p>
+                }
+
+                @if (conflictWarningEvent) {
+                  <div class="conflict-warning-box" role="alert">
+                    <div class="conflict-header">
+                      <ion-icon name="warning-outline"></ion-icon>
+                      <span>Виявлено перетин часу</span>
+                    </div>
+                    <p class="conflict-message">
+                      На інтервал <strong>{{ conflictWarningEvent.startTime || conflictWarningEvent.time }}–{{ conflictWarningEvent.endTime || '' }}</strong> уже заплановано «{{ conflictWarningEvent.description }}» у будинку <strong>{{ conflictWarningEvent.buildingName }}</strong>.
+                    </p>
+                    <div class="conflict-actions">
+                      <button type="button" class="conflict-btn change-btn" (click)="resolveConflictByChangingTime()">
+                        Змінити час
+                      </button>
+                      <button type="button" class="conflict-btn force-btn" (click)="saveBuildingEvent(true)">
+                        Зберегти все одно
+                      </button>
+                    </div>
+                  </div>
+                } @else {
+                  <div class="edit-actions-row">
+                    <button type="button" class="action-btn cancel-btn" (click)="cancelAddEventForm()">
+                      <span>Скасувати</span>
+                    </button>
+                    <button type="button" class="action-btn save-btn" (click)="saveBuildingEvent(false)">
+                      <ion-icon name="checkmark-outline" class="save-icon"></ion-icon>
+                      <span>Створити подію</span>
+                    </button>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
           <!-- Велика кнопка: Редагувати об'єкт -->
           <button class="edit-action-btn" (click)="startEditing()">
             <ion-icon name="brush-outline" class="edit-btn-icon"></ion-icon>
@@ -318,6 +467,20 @@
       }
     }
   </section>
+
+  <!-- Календарний вибір дати для індикаторів на карті -->
+  <ion-modal [isOpen]="isMapDatePickerOpen" (didDismiss)="isMapDatePickerOpen = false" class="datetime-modal">
+    <ng-template>
+      <ion-datetime
+        presentation="date"
+        [value]="currentMapIsoDate"
+        (ionChange)="onMapDateChange($event)"
+        [showDefaultButtons]="true"
+        doneText="Обрати"
+        cancelText="Скасувати"
+      ></ion-datetime>
+    </ng-template>
+  </ion-modal>
 
   <!-- Календарний вибір дати для режиму перегляду -->
   <ion-modal [isOpen]="isCardDatePickerOpen" (didDismiss)="isCardDatePickerOpen = false" class="datetime-modal">

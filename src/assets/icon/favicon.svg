@@ -1,0 +1,37 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="46%" r="52%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.28"/>
+      <stop offset="65%" stop-color="#6366F1" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#18181B" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Темний заокруглений фон -->
+  <rect width="512" height="512" rx="116" fill="#18181B"/>
+  <rect width="512" height="512" rx="116" fill="url(#bgGlow)"/>
+  <rect x="6" y="6" width="500" height="500" rx="110" stroke="#6366F1" stroke-opacity="0.28" stroke-width="4"/>
+
+  <!-- Ізометричний 3D-будинок у стилі карти -->
+  <g transform="translate(56, 56) scale(5.263)">
+    <!-- Фундамент -->
+    <polygon points="38,72 8,54 38,38 68,54" fill="rgba(99, 102, 241, 0.14)" stroke="#4F46E5" stroke-width="1.6" stroke-linejoin="round"/>
+    <!-- Ліва стіна -->
+    <polygon points="12,50 38,65 38,36 12,23" fill="rgba(39, 39, 42, 0.92)" stroke="#6366F1" stroke-width="1.9" stroke-linejoin="round"/>
+    <!-- Вікно на лівій стіні -->
+    <polygon points="20,40 28,45 28,37 20,32" fill="rgba(99, 102, 241, 0.42)" stroke="#818CF8" stroke-width="1.3"/>
+    <!-- Права стіна -->
+    <polygon points="38,65 64,50 64,23 38,36" fill="rgba(24, 24, 27, 0.96)" stroke="#6366F1" stroke-width="1.9" stroke-linejoin="round"/>
+    <!-- Двері/вікно на правій стіні -->
+    <polygon points="46,55 54,50 54,39 46,44" fill="rgba(99, 102, 241, 0.48)" stroke="#818CF8" stroke-width="1.3"/>
+    <!-- Димар -->
+    <polygon points="48,15 54,18 54,26 48,22" fill="#27272A" stroke="#6366F1" stroke-width="1.5"/>
+    <polygon points="48,15 52,13 58,16 54,18" fill="#6366F1" stroke="#818CF8" stroke-width="1"/>
+    <!-- Дах -->
+    <polygon points="38,12 10,24 38,38 66,24" fill="rgba(99, 102, 241, 0.25)" stroke="#818CF8" stroke-width="2" stroke-linejoin="round"/>
+    <!-- Коник та деталі даху -->
+    <line x1="38" y1="12" x2="38" y2="38" stroke="#A5B4FC" stroke-width="1.8"/>
+    <line x1="24" y1="18" x2="24" y2="31" stroke="rgba(165, 180, 252, 0.55)" stroke-width="1"/>
+    <line x1="52" y1="18" x2="52" y2="31" stroke="rgba(165, 180, 252, 0.55)" stroke-width="1"/>
+  </g>
+</svg>

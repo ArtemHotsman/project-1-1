@@ -1,19 +1,30 @@
 // Ionic Variables and Theming. For more info, please see:
 // http://ionicframework.com/docs/theming/
 
-/** Ionic CSS Variables **/
-:root {
+/** Ionic CSS Variables (Default: Dark Theme as per DESIGN.md) **/
+:root,
+:root.ion-palette-dark,
+:root.ion-palette-dark.ios,
+:root.ion-palette-dark.md {
   /** Fonts **/
   --ion-font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --app-font-title: 'Nunito', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
-  /** Design Tokens **/
+  /** Design Tokens (Dark) **/
   --app-bg-color: #18181B;
   --app-surface-color: #27272A;
+  --app-surface-active: #323236;
   --app-primary-text: #F4F4F5;
   --app-secondary-text: #A1A1AA;
   --app-primary-action: #6366F1;
   --app-alert-color: #EF4444;
+  --app-border-subtle: rgba(255, 255, 255, 0.08);
+  --app-grid-line: rgba(255, 255, 255, 0.04);
+  --app-label-bg: rgba(24, 24, 27, 0.85);
+  --app-handle-color: #3F3F46;
+  --app-card-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --app-soft-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  --app-calendar-icon-filter: invert(1);
 
   /** Primary: #6366F1 **/
   --ion-color-primary: #6366F1;
@@ -87,7 +98,7 @@
   --ion-color-light-shade: #d7d7d8;
   --ion-color-light-tint: #f5f5f6;
 
-  /** Base App Colors (Always Dark Mode as per Figma Design) **/
+  /** Base App Colors **/
   --ion-background-color: #18181B;
   --ion-background-color-rgb: 24, 24, 27;
 
@@ -100,4 +111,53 @@
   --ion-tab-bar-background: #27272A;
 
   --ion-border-color: #27272A;
+}
+
+/** Light Theme Tokens (Preserving #6366F1 & #EF4444 accents) **/
+:root.theme-light,
+:root.theme-light.ios,
+:root.theme-light.md {
+  --app-bg-color: #F4F4F5;
+  --app-surface-color: #FFFFFF;
+  --app-surface-active: #E4E4E7;
+  --app-primary-text: #18181B;
+  --app-secondary-text: #71717A;
+  --app-primary-action: #6366F1;
+  --app-alert-color: #EF4444;
+  --app-border-subtle: rgba(24, 24, 27, 0.09);
+  --app-grid-line: rgba(24, 24, 27, 0.06);
+  --app-label-bg: rgba(255, 255, 255, 0.92);
+  --app-handle-color: #D4D4D8;
+  --app-card-shadow: 0 6px 20px rgba(24, 24, 27, 0.08);
+  --app-soft-shadow: 0 4px 12px rgba(24, 24, 27, 0.07);
+  --app-calendar-icon-filter: none;
+
+  --ion-color-primary: #6366F1;
+  --ion-color-primary-rgb: 99, 102, 241;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+
+  --ion-color-secondary: #FFFFFF;
+  --ion-color-secondary-rgb: 255, 255, 255;
+  --ion-color-secondary-contrast: #18181B;
+  --ion-color-secondary-contrast-rgb: 24, 24, 27;
+
+  --ion-color-medium: #71717A;
+  --ion-color-medium-rgb: 113, 113, 122;
+
+  --ion-color-danger: #EF4444;
+  --ion-color-danger-rgb: 239, 68, 68;
+
+  --ion-background-color: #F4F4F5;
+  --ion-background-color-rgb: 244, 244, 245;
+
+  --ion-text-color: #18181B;
+  --ion-text-color-rgb: 24, 24, 27;
+
+  --ion-card-background: #FFFFFF;
+  --ion-item-background: #FFFFFF;
+  --ion-toolbar-background: #F4F4F5;
+  --ion-tab-bar-background: #FFFFFF;
+
+  --ion-border-color: #E4E4E7;
 }

@@ -19,13 +19,13 @@
   .search-box {
     pointer-events: auto;
     background: var(--app-surface-color, #27272A);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.06));
     border-radius: 16px;
     height: 48px;
     display: flex;
     align-items: center;
     padding: 0 16px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--app-card-shadow, 0 8px 24px rgba(0, 0, 0, 0.4));
 
     .search-icon {
       font-size: 20px;
@@ -49,14 +49,87 @@
     }
   }
 
-  .buildings-counter {
+  .map-meta-bar {
     margin-top: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    pointer-events: none;
+  }
+
+  .buildings-counter {
     padding-left: 6px;
     font-size: 13px;
     font-weight: 500;
     color: var(--app-secondary-text, #A1A1AA);
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
     pointer-events: none;
+  }
+
+  .map-date-chip {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 30px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--app-surface-color, #27272A);
+    border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.08));
+    box-shadow: var(--app-soft-shadow, 0 4px 12px rgba(0, 0, 0, 0.25));
+
+    .chip-arrow-btn {
+      width: 22px;
+      height: 22px;
+      border: none;
+      background: transparent;
+      color: var(--app-secondary-text, #A1A1AA);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+
+      ion-icon {
+        font-size: 14px;
+      }
+
+      &:active {
+        color: var(--app-primary-action, #6366F1);
+      }
+    }
+
+    .chip-date-btn {
+      border: none;
+      background: transparent;
+      color: var(--app-primary-text, #F4F4F5);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 4px;
+      cursor: pointer;
+
+      ion-icon {
+        font-size: 13px;
+        color: var(--app-primary-action, #6366F1);
+      }
+    }
+
+    .chip-today-btn {
+      border: none;
+      background: rgba(99, 102, 241, 0.16);
+      color: var(--app-primary-action, #6366F1);
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 999px;
+      padding: 2px 8px;
+      margin-left: 2px;
+      cursor: pointer;
+    }
   }
 
   .constructor-banner {
@@ -68,15 +141,15 @@
     border-radius: 999px;
     background: rgba(99, 102, 241, 0.18);
     border: 1px solid rgba(99, 102, 241, 0.55);
-    color: #F4F4F5;
+    color: var(--app-primary-text, #F4F4F5);
     font-size: 12px;
     font-weight: 600;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
     pointer-events: none;
 
     ion-icon {
       font-size: 16px;
-      color: #818CF8;
+      color: var(--app-primary-action, #6366F1);
     }
   }
 
@@ -136,6 +209,10 @@
     transition: none;
   }
 
+  &.is-programmatic-pan {
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
   /* Нескінченна коса діагональна сітка, що переміщується та масштабується разом із будинками */
   &::before {
     content: '';
@@ -144,19 +221,19 @@
     left: -300%;
     width: 700%;
     height: 700%;
-    background-color: #18181B;
+    background-color: var(--app-bg-color, #18181B);
     background-image:
       repeating-linear-gradient(
         45deg,
-        rgba(255, 255, 255, 0.04) 0,
-        rgba(255, 255, 255, 0.04) 1px,
+        var(--app-grid-line, rgba(255, 255, 255, 0.04)) 0,
+        var(--app-grid-line, rgba(255, 255, 255, 0.04)) 1px,
         transparent 1px,
         transparent 44px
       ),
       repeating-linear-gradient(
         -45deg,
-        rgba(255, 255, 255, 0.04) 0,
-        rgba(255, 255, 255, 0.04) 1px,
+        var(--app-grid-line, rgba(255, 255, 255, 0.04)) 0,
+        var(--app-grid-line, rgba(255, 255, 255, 0.04)) 1px,
         transparent 1px,
         transparent 44px
       );
@@ -178,6 +255,7 @@
   pointer-events: auto;
 
   .house-graphic-wrapper {
+    position: relative;
     width: 72px;
     height: 72px;
     display: flex;
@@ -190,8 +268,40 @@
     .isometric-house {
       width: 64px;
       height: 64px;
-      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.5));
+      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35));
       pointer-events: none;
+    }
+
+    .marker-workload-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--app-primary-action, #6366F1);
+      border: 2px solid var(--app-bg-color, #18181B);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+
+      &.active-now {
+        background: #22C55E;
+      }
+
+      .active-live-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #FFFFFF;
+        animation: liveDotPulse 1.4s infinite;
+      }
     }
   }
 
@@ -200,11 +310,17 @@
     font-size: 13px;
     font-weight: 600;
     color: var(--app-primary-text, #F4F4F5);
-    background: rgba(24, 24, 27, 0.8);
+    background: var(--app-label-bg, rgba(24, 24, 27, 0.85));
     padding: 2px 8px;
     border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.08));
     pointer-events: none;
+  }
+
+  &.has-active-event .house-graphic-wrapper {
+    background: rgba(34, 197, 94, 0.12);
+    border: 1.5px solid rgba(34, 197, 94, 0.65);
+    box-shadow: 0 0 18px rgba(34, 197, 94, 0.28);
   }
 
   /* Активний стан за зразком 03 / Позначки будинків */
@@ -219,8 +335,24 @@
     }
 
     .building-label {
-      color: #FFFFFF;
+      color: var(--app-primary-action, #6366F1);
       border-color: var(--app-primary-action, #6366F1);
+    }
+  }
+
+  &.focused-highlight {
+    z-index: 22;
+
+    .house-graphic-wrapper {
+      border: 2px solid var(--app-primary-action, #6366F1);
+      background: rgba(99, 102, 241, 0.2);
+      animation: markerFocusPulse 0.9s ease-in-out infinite;
+    }
+
+    .building-label {
+      background: var(--app-primary-action, #6366F1);
+      color: #FFFFFF;
+      border-color: transparent;
     }
   }
 
@@ -420,7 +552,7 @@
     width: 42px;
     height: 4px;
     border-radius: 3px;
-    background: #3F3F46;
+    background: var(--app-handle-color, #3F3F46);
     margin: 0 auto 16px auto;
   }
 
@@ -518,7 +650,7 @@
       background: var(--app-surface-color, #27272A);
       border-radius: 16px;
       padding: 16px;
-      border: 1px solid rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.06));
 
       .card-header {
         display: flex;
@@ -574,177 +706,38 @@
         background: #575ae4;
       }
     }
-  }
-}
 
-/* Спільні стилі форм (редагування у шторці та створення у модальному вікні) */
-.edit-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-
-  .edit-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-
-    .field-label {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--app-secondary-text, #A1A1AA);
-      padding-left: 2px;
-    }
-
-    .input-wrapper {
-      background: var(--app-surface-color, #27272A);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
-      height: 48px;
+    .events-summary-card .sheet-events-list {
       display: flex;
-      align-items: center;
-      padding: 0 14px;
-      transition: border-color 0.2s ease;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 4px;
 
-      &:focus-within {
-        border-color: var(--app-primary-action, #6366F1);
-      }
-
-      .input-icon {
-        font-size: 18px;
-        color: var(--app-secondary-text, #A1A1AA);
-        margin-right: 10px;
-        flex-shrink: 0;
-      }
-
-      .form-input {
-        flex: 1;
-        min-width: 0;
-        background: transparent;
-        border: none;
-        outline: none;
-        font-family: var(--ion-font-family);
-        font-size: 14px;
-        color: var(--app-primary-text, #F4F4F5);
-        user-select: text;
-
-        &::placeholder {
-          color: rgba(161, 161, 170, 0.6);
-        }
-      }
-
-      &.clickable-input {
-        cursor: pointer;
-
-        .form-display-value {
-          font-size: 14px;
-          font-weight: 600;
-          color: var(--app-primary-text, #F4F4F5);
-          letter-spacing: 0.3px;
-        }
-      }
-    }
-
-    .time-inputs-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-
-      .time-field-wrapper {
-        flex: 1;
+      .sheet-event-row {
         display: flex;
-        align-items: center;
-        background: var(--app-surface-color, #27272A);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 12px;
-        padding: 0 10px;
-        height: 44px;
+        align-items: baseline;
+        gap: 10px;
+        font-size: 13px;
 
-        .sub-label {
-          font-size: 11px;
-          color: var(--app-secondary-text, #A1A1AA);
-          margin-right: 6px;
-          font-weight: 500;
+        .sheet-event-time {
+          font-weight: 700;
+          color: var(--app-primary-action, #6366F1);
+          flex-shrink: 0;
         }
 
-        .time-input {
-          flex: 1;
-          border: none;
-          background: transparent;
+        .sheet-event-title {
           color: var(--app-primary-text, #F4F4F5);
-          font-size: 14px;
-          font-weight: 600;
-          outline: none;
-          font-family: var(--ion-font-family);
-
-          &::-webkit-calendar-picker-indicator {
-            filter: invert(1);
-            cursor: pointer;
-          }
         }
-      }
-
-      .time-separator {
-        color: var(--app-secondary-text, #A1A1AA);
-        font-weight: 700;
       }
     }
 
-    .time-preview-badge {
-      font-size: 12px;
+    .add-event-action-btn {
+      width: 100%;
+      height: 44px;
+      border-radius: 14px;
+      background: rgba(99, 102, 241, 0.12);
+      border: 1px dashed rgba(99, 102, 241, 0.5);
       color: var(--app-primary-action, #6366F1);
-      font-weight: 600;
-      padding-left: 2px;
-      margin-top: 2px;
-    }
-
-    .textarea-wrapper {
-      background: var(--app-surface-color, #27272A);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
-      padding: 12px 14px;
-      transition: border-color 0.2s ease;
-
-      &:focus-within {
-        border-color: var(--app-primary-action, #6366F1);
-      }
-
-      .form-textarea {
-        width: 100%;
-        background: transparent;
-        border: none;
-        outline: none;
-        font-family: var(--ion-font-family);
-        font-size: 14px;
-        color: var(--app-primary-text, #F4F4F5);
-        resize: none;
-        line-height: 1.4;
-        user-select: text;
-
-        &::placeholder {
-          color: rgba(161, 161, 170, 0.6);
-        }
-      }
-    }
-  }
-
-  .validation-error {
-    margin: 0;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--app-alert-color, #EF4444);
-    padding-left: 2px;
-  }
-
-  .edit-actions-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-top: 6px;
-
-    .action-btn {
-      flex: 1;
-      height: 48px;
-      border-radius: 14px;
       font-family: var(--app-font-title, 'Nunito', sans-serif);
       font-weight: 700;
       font-size: 14px;
@@ -753,35 +746,101 @@
       justify-content: center;
       gap: 8px;
       cursor: pointer;
-      transition: transform 0.15s ease, background 0.15s ease;
 
-      &:active {
-        transform: scale(0.98);
-      }
-    }
-
-    .cancel-btn {
-      background: var(--app-surface-color, #27272A);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      color: var(--app-primary-text, #F4F4F5);
-
-      &:active {
-        background: #323236;
-      }
-    }
-
-    .save-btn {
-      background: var(--app-primary-action, #6366F1);
-      border: none;
-      color: #FFFFFF;
-      box-shadow: 0 4px 16px rgba(99, 102, 241, 0.4);
-
-      .save-icon {
+      .add-event-icon {
         font-size: 18px;
       }
 
       &:active {
-        background: #575ae4;
+        background: rgba(99, 102, 241, 0.22);
+      }
+    }
+
+    .inline-event-form {
+      background: var(--app-surface-color, #27272A);
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+
+      .inline-form-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+
+        .inline-form-title {
+          font-family: var(--app-font-title, 'Nunito', sans-serif);
+          font-size: 14px;
+          font-weight: 700;
+          color: var(--app-primary-text, #F4F4F5);
+        }
+
+        .inline-close-btn {
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          border: none;
+          background: transparent;
+          color: var(--app-secondary-text, #A1A1AA);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+        }
+      }
+
+      .conflict-warning-box {
+        background: rgba(245, 158, 11, 0.12);
+        border: 1px solid rgba(245, 158, 11, 0.55);
+        border-radius: 12px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+
+        .conflict-header {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          color: #F59E0B;
+          font-size: 13px;
+          font-weight: 700;
+        }
+
+        .conflict-message {
+          margin: 0;
+          font-size: 12px;
+          line-height: 1.4;
+          color: var(--app-primary-text, #F4F4F5);
+        }
+
+        .conflict-actions {
+          display: flex;
+          gap: 8px;
+
+          .conflict-btn {
+            flex: 1;
+            height: 36px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 700;
+            border: none;
+            cursor: pointer;
+          }
+
+          .change-btn {
+            background: var(--app-bg-color, #18181B);
+            color: var(--app-primary-text, #F4F4F5);
+            border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.12));
+          }
+
+          .force-btn {
+            background: #F59E0B;
+            color: #18181B;
+          }
+        }
       }
     }
   }
@@ -793,6 +852,7 @@
     text-align: center;
 
     .search-box,
+    .map-meta-bar,
     .buildings-counter {
       max-width: 520px;
       margin-left: auto;
@@ -807,11 +867,31 @@
     width: min(560px, calc(100% - 32px));
     max-height: 74vh;
     transform: translate(-50%, 105%);
-    border-left: 1px solid rgba(255, 255, 255, 0.1);
-    border-right: 1px solid rgba(255, 255, 255, 0.1);
+    border-left: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.1));
+    border-right: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.1));
 
     &.open {
       transform: translate(-50%, 0);
     }
+  }
+}
+
+@keyframes markerFocusPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.65), 0 0 24px rgba(99, 102, 241, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(99, 102, 241, 0), 0 0 34px rgba(99, 102, 241, 0.85);
+  }
+}
+
+@keyframes liveDotPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.75);
   }
 }

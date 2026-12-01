@@ -1,7 +1,19 @@
-import { Component, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
-import { AlertController, ToastController } from '@ionic/angular';
-import { Building, BuildingDateSchedule, shiftIsoDate, toDisplayDate } from '../models/planner.models';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import { AlertController, ToastController, ViewDidEnter } from '@ionic/angular';
+import { Subscription } from 'rxjs';
+import {
+  Building,
+  BuildingDateSchedule,
+  BuildingWorkloadInfo,
+  MapFocusRequest,
+  ScheduleEvent,
+  getTodayIsoDate,
+  parseTimeToMinutes,
+  shiftIsoDate,
+  toDisplayDate
+} from '../models/planner.models';
 import { MockPlannerService } from '../services/mock-planner.service';
+import { NativePlatformService } from '../services/native-platform.service';
 
 @Component({
   selector: 'app-home',
@@ -9,9 +21,10 @@ import { MockPlannerService } from '../services/mock-planner.service';
   styleUrls: ['home.page.scss'],
   standalone: false,
 })
-export class HomePage implements OnInit {
+export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
 
   private plannerService = inject(MockPlannerService);
+  private nativePlatform = inject(NativePlatformService);
   private toastCtrl = inject(ToastController);
   private alertCtrl = inject(AlertController);
 
@@ -22,6 +35,19 @@ export class HomePage implements OnInit {
   selectedBuilding: Building | null = null;
   isBottomSheetOpen = false;
   searchQuery = '';
+
+  // Поточна дата карти (для індикаторів завантаженості та бейджів)
+  currentMapIsoDate = '2026-10-03';
+  todayIsoDate = getTodayIsoDate();
+  isMapDatePickerOpen = false;
+  workloadMap: Record<string, BuildingWorkloadInfo> = {};
+
+  // Підсвічування будинку при переході з розкладу
+  highlightedBuildingId: string | null = null;
+  isProgrammaticPan = false;
+  private highlightTimer?: ReturnType<typeof setTimeout>;
+  private panTimer?: ReturnType<typeof setTimeout>;
+  private pendingFocusRequest: MapFocusRequest | null = null;
 
   // Стан режиму конструктора (перетягування будинків на карті)
   isConstructorMode = false;
@@ -36,8 +62,17 @@ export class HomePage implements OnInit {
   // Стан дати та розкладу для картки об'єкта
   currentCardIsoDate = '2026-10-03';
   currentSchedule: BuildingDateSchedule | null = null;
+  currentBuildingEvents: ScheduleEvent[] = [];
   isCardDatePickerOpen = false;
   isEditDatePickerOpen = false;
+
+  // Компактна форма додавання події з картки об'єкта
+  isAddingEvent = false;
+  newEventStartTime = '10:00';
+  newEventEndTime = '11:00';
+  newEventTitle = '';
+  eventValidationError = '';
+  conflictWarningEvent: ScheduleEvent | null = null;
 
   // Стан режиму редагування об'єкта
   isEditing = false;
@@ -71,30 +106,175 @@ export class HomePage implements OnInit {
   private initialPanX = 0;
   private initialPanY = 0;
 
+  private subscriptions = new Subscription();
+  private workloadRefreshInterval?: ReturnType<typeof setInterval>;
+
   // Експорт утиліти для використання у шаблоні
   toDisplay = toDisplayDate;
 
   ngOnInit() {
     this.loadBuildings();
+
+    this.subscriptions.add(
+      this.plannerService.getEventsChanged().subscribe(() => {
+        this.refreshWorkloadMap();
+        this.loadScheduleForCurrentCardDate();
+      })
+    );
+
+    this.subscriptions.add(
+      this.plannerService.getMapFocusRequests().subscribe(req => {
+        this.pendingFocusRequest = req;
+        // Якщо viewport вже доступний (вкладка активна), фокусуємось одразу
+        if (this.mapViewportRef?.nativeElement && this.mapViewportRef.nativeElement.clientWidth > 0) {
+          this.applyPendingFocusRequest();
+        }
+      })
+    );
+
+    this.workloadRefreshInterval = setInterval(() => {
+      this.todayIsoDate = getTodayIsoDate();
+      this.refreshWorkloadMap();
+    }, 30000);
+  }
+
+  ionViewDidEnter() {
+    this.refreshWorkloadMap();
+    if (this.pendingFocusRequest) {
+      this.applyPendingFocusRequest();
+    }
+  }
+
+  ngOnDestroy() {
+    this.subscriptions.unsubscribe();
+    if (this.workloadRefreshInterval) {
+      clearInterval(this.workloadRefreshInterval);
+    }
+    if (this.highlightTimer) {
+      clearTimeout(this.highlightTimer);
+    }
+    if (this.panTimer) {
+      clearTimeout(this.panTimer);
+    }
   }
 
   loadBuildings() {
-    this.plannerService.getBuildings().subscribe(data => {
-      this.buildings = data;
-      this.applySearchFilter();
-      // Оновлюємо вибраний об'єкт, якщо він уже відкритий
-      if (this.selectedBuilding) {
-        const updated = data.find(b => b.id === this.selectedBuilding?.id);
-        if (updated) {
-          this.selectedBuilding = { ...updated };
-          this.loadScheduleForCurrentCardDate();
+    this.subscriptions.add(
+      this.plannerService.getBuildings().subscribe(data => {
+        this.buildings = data;
+        this.applySearchFilter();
+        this.refreshWorkloadMap();
+        // Оновлюємо вибраний об'єкт, якщо він уже відкритий
+        if (this.selectedBuilding) {
+          const updated = data.find(b => b.id === this.selectedBuilding?.id);
+          if (updated) {
+            this.selectedBuilding = { ...updated };
+            this.loadScheduleForCurrentCardDate();
+          }
         }
-      }
-    });
+      })
+    );
   }
 
-  onSearch(event: any) {
-    this.searchQuery = (event?.target?.value || '').trim().toLowerCase();
+  refreshWorkloadMap() {
+    this.workloadMap = this.plannerService.getBuildingWorkloadMap(this.currentMapIsoDate);
+  }
+
+  // Навігація дати на карті (компактний чіп під пошуком)
+  prevMapDay() {
+    this.currentMapIsoDate = shiftIsoDate(this.currentMapIsoDate, -1);
+    this.refreshWorkloadMap();
+  }
+
+  nextMapDay() {
+    this.currentMapIsoDate = shiftIsoDate(this.currentMapIsoDate, 1);
+    this.refreshWorkloadMap();
+  }
+
+  openMapDatePicker() {
+    this.isMapDatePickerOpen = true;
+  }
+
+  onMapDateChange(event: CustomEvent) {
+    const val = event?.detail?.value;
+    if (val) {
+      this.currentMapIsoDate = typeof val === 'string' ? val.split('T')[0] : val[0].split('T')[0];
+      this.refreshWorkloadMap();
+    }
+    this.isMapDatePickerOpen = false;
+  }
+
+  selectTodayOnMap() {
+    this.todayIsoDate = getTodayIsoDate();
+    this.currentMapIsoDate = this.todayIsoDate;
+    this.refreshWorkloadMap();
+  }
+
+  private applyPendingFocusRequest() {
+    const req = this.pendingFocusRequest;
+    if (!req) return;
+    this.pendingFocusRequest = null;
+
+    if (req.isoDate) {
+      this.currentMapIsoDate = req.isoDate;
+      this.currentCardIsoDate = req.isoDate;
+      this.refreshWorkloadMap();
+    }
+
+    const target = this.buildings.find(b =>
+      (req.buildingId && b.id === req.buildingId) ||
+      b.name.toLowerCase() === req.buildingName.toLowerCase()
+    );
+
+    if (!target) {
+      void this.showToast(`Об'єкт «${req.buildingName}» відсутній на карті`);
+      return;
+    }
+
+    // Якщо активний пошуковий фільтр приховав будинок — очищуємо пошук
+    if (this.searchQuery && !this.filteredBuildings.some(b => b.id === target.id)) {
+      this.searchQuery = '';
+      this.applySearchFilter();
+    }
+
+    if (this.isBottomSheetOpen) {
+      this.closeBottomSheet();
+    }
+
+    this.panToBuilding(target);
+    this.highlightBuildingMarker(target.id);
+  }
+
+  panToBuilding(building: Building) {
+    const viewportEl = this.mapViewportRef?.nativeElement;
+    const width = viewportEl?.clientWidth || window.innerWidth;
+    const height = viewportEl?.clientHeight || window.innerHeight;
+
+    this.isProgrammaticPan = true;
+    this.panX = Math.round(((50 - building.x) / 100) * width * this.zoomLevel);
+    this.panY = Math.round(((50 - building.y) / 100) * height * this.zoomLevel);
+
+    if (this.panTimer) {
+      clearTimeout(this.panTimer);
+    }
+    this.panTimer = setTimeout(() => {
+      this.isProgrammaticPan = false;
+    }, 620);
+  }
+
+  private highlightBuildingMarker(buildingId: string) {
+    this.highlightedBuildingId = buildingId;
+    if (this.highlightTimer) {
+      clearTimeout(this.highlightTimer);
+    }
+    this.highlightTimer = setTimeout(() => {
+      this.highlightedBuildingId = null;
+    }, 2800);
+  }
+
+  onSearch(event: Event) {
+    const target = event.target as HTMLInputElement | null;
+    this.searchQuery = (target?.value || '').trim().toLowerCase();
     this.applySearchFilter();
   }
 
@@ -134,6 +314,7 @@ export class HomePage implements OnInit {
     this.isPointerDown = true;
     this.isDragging = false;
     this.hasPanned = false;
+    this.isProgrammaticPan = false;
     this.activePointerId = event.pointerId;
     this.pointerCaptureTarget = event.currentTarget as HTMLElement;
     this.startX = event.clientX;
@@ -207,6 +388,7 @@ export class HomePage implements OnInit {
   // Перемикання режиму конструктора
   toggleConstructorMode() {
     this.isConstructorMode = !this.isConstructorMode;
+    void this.nativePlatform.impactLight();
     if (this.isConstructorMode && this.isBottomSheetOpen) {
       this.closeBottomSheet();
     }
@@ -223,6 +405,8 @@ export class HomePage implements OnInit {
 
     event.stopPropagation();
     event.preventDefault();
+
+    void this.nativePlatform.impactLight();
 
     this.draggingBuildingId = building.id;
     this.draggingBuildingPointerId = event.pointerId;
@@ -292,6 +476,7 @@ export class HomePage implements OnInit {
     this.draggingBuildingPointerId = null;
     this.draggedBuildingRef = null;
 
+    void this.nativePlatform.impactMedium();
     this.plannerService.updateBuildingCoordinates(updatedId, finalX, finalY).subscribe();
   }
 
@@ -304,38 +489,45 @@ export class HomePage implements OnInit {
     if (this.isConstructorMode || this.hasPanned) return;
     this.selectedBuilding = { ...building };
     this.isEditing = false;
+    this.resetAddEventForm();
 
-    // Встановлюємо дату: якщо у будинку є розклад на 2026-10-03, беремо її, інакше першу доступну
+    // Синхронізуємо дату картки з поточною датою карти або першою доступною датою будинку
     const dates = Object.keys(building.schedules || {});
-    if (dates.length > 0 && !dates.includes(this.currentCardIsoDate)) {
+    if (dates.includes(this.currentMapIsoDate) || this.plannerService.getBuildingEventsForDate(building.id, this.currentMapIsoDate).length > 0) {
+      this.currentCardIsoDate = this.currentMapIsoDate;
+    } else if (dates.length > 0 && !dates.includes(this.currentCardIsoDate)) {
       this.currentCardIsoDate = dates[0];
     } else if (dates.length === 0) {
-      this.currentCardIsoDate = '2026-10-03';
+      this.currentCardIsoDate = this.currentMapIsoDate;
     }
 
     this.loadScheduleForCurrentCardDate();
     this.isBottomSheetOpen = true;
   }
 
-  // Завантаження розкладу вибраного будинку для поточної дати
+  // Завантаження розкладу та подій вибраного будинку для поточної дати
   loadScheduleForCurrentCardDate() {
     if (!this.selectedBuilding) return;
+    const buildingId = this.selectedBuilding.id;
     this.plannerService
-      .getBuildingSchedule(this.selectedBuilding.id, this.currentCardIsoDate)
+      .getBuildingSchedule(buildingId, this.currentCardIsoDate)
       .subscribe(schedule => {
         this.currentSchedule = schedule;
       });
+    this.currentBuildingEvents = this.plannerService.getBuildingEventsForDate(buildingId, this.currentCardIsoDate);
   }
 
   // Гортання дати на картці вліво (-1 день)
   prevCardDay() {
     this.currentCardIsoDate = shiftIsoDate(this.currentCardIsoDate, -1);
+    this.resetAddEventForm();
     this.loadScheduleForCurrentCardDate();
   }
 
   // Гортання дати на картці вправо (+1 день)
   nextCardDay() {
     this.currentCardIsoDate = shiftIsoDate(this.currentCardIsoDate, 1);
+    this.resetAddEventForm();
     this.loadScheduleForCurrentCardDate();
   }
 
@@ -344,10 +536,11 @@ export class HomePage implements OnInit {
     this.isCardDatePickerOpen = true;
   }
 
-  onCardDateChange(event: any) {
+  onCardDateChange(event: CustomEvent) {
     const val = event?.detail?.value;
     if (val) {
       this.currentCardIsoDate = typeof val === 'string' ? val.split('T')[0] : val[0].split('T')[0];
+      this.resetAddEventForm();
       this.loadScheduleForCurrentCardDate();
     }
     this.isCardDatePickerOpen = false;
@@ -357,6 +550,7 @@ export class HomePage implements OnInit {
   closeBottomSheet() {
     this.isBottomSheetOpen = false;
     this.isEditing = false;
+    this.resetAddEventForm();
     this.isCardDatePickerOpen = false;
     this.isEditDatePickerOpen = false;
     setTimeout(() => {
@@ -366,9 +560,96 @@ export class HomePage implements OnInit {
     }, 360);
   }
 
+  // Керування компактною формою додавання події з картки об'єкта
+  openAddEventForm() {
+    this.isAddingEvent = true;
+    this.newEventStartTime = '10:00';
+    this.newEventEndTime = '11:00';
+    this.newEventTitle = '';
+    this.eventValidationError = '';
+    this.conflictWarningEvent = null;
+  }
+
+  cancelAddEventForm() {
+    this.resetAddEventForm();
+  }
+
+  onNewEventFieldChange() {
+    this.eventValidationError = '';
+    this.conflictWarningEvent = null;
+  }
+
+  private resetAddEventForm() {
+    this.isAddingEvent = false;
+    this.eventValidationError = '';
+    this.conflictWarningEvent = null;
+  }
+
+  saveBuildingEvent(forceSave: boolean = false) {
+    if (!this.selectedBuilding) return;
+
+    const cleanTitle = this.newEventTitle.trim();
+    if (!cleanTitle) {
+      this.eventValidationError = 'Введіть назву або опис події';
+      return;
+    }
+
+    const startMin = parseTimeToMinutes(this.newEventStartTime);
+    const endMin = parseTimeToMinutes(this.newEventEndTime);
+    if (startMin === null || endMin === null || endMin <= startMin) {
+      this.eventValidationError = 'Час завершення має бути пізнішим за час початку';
+      return;
+    }
+
+    if (!forceSave) {
+      const conflict = this.plannerService.findConflictingEvent(
+        this.currentCardIsoDate,
+        this.newEventStartTime,
+        this.newEventEndTime,
+        this.selectedBuilding.id
+      );
+
+      if (conflict) {
+        this.conflictWarningEvent = conflict;
+        void this.nativePlatform.impactLight();
+        return;
+      }
+    }
+
+    this.plannerService
+      .addBuildingEvent(
+        this.selectedBuilding.id,
+        this.currentCardIsoDate,
+        this.newEventStartTime,
+        this.newEventEndTime,
+        cleanTitle
+      )
+      .subscribe(() => {
+        this.currentMapIsoDate = this.currentCardIsoDate;
+        this.resetAddEventForm();
+        this.loadScheduleForCurrentCardDate();
+        this.refreshWorkloadMap();
+        void this.nativePlatform.impactLight();
+
+        if (this.plannerService.getAppSettingsSnapshot().notificationsEnabled) {
+          void this.nativePlatform.syncEventReminders(
+            this.plannerService.getAllEventsSnapshot(),
+            true
+          );
+        }
+
+        void this.showToast('Подію додано до розкладу');
+      });
+  }
+
+  resolveConflictByChangingTime() {
+    this.conflictWarningEvent = null;
+  }
+
   // Перехід у режим редагування
   startEditing() {
     if (!this.selectedBuilding) return;
+    this.resetAddEventForm();
     this.editName = this.selectedBuilding.name;
     this.editIsoDate = this.currentCardIsoDate;
 
@@ -438,13 +719,21 @@ export class HomePage implements OnInit {
         trimmedName,
         this.createSchedule,
         this.createNotes,
-        this.currentCardIsoDate,
+        this.currentMapIsoDate,
         { x: this.createX, y: this.createY }
       )
       .subscribe(() => {
         this.isCreateModalOpen = false;
         this.createValidationError = '';
-        this.showToast('Об\'єкт створено');
+        void this.nativePlatform.impactMedium();
+        this.refreshWorkloadMap();
+        if (this.plannerService.getAppSettingsSnapshot().notificationsEnabled) {
+          void this.nativePlatform.syncEventReminders(
+            this.plannerService.getAllEventsSnapshot(),
+            true
+          );
+        }
+        void this.showToast('Об\'єкт створено');
       });
   }
 
@@ -458,7 +747,7 @@ export class HomePage implements OnInit {
     this.isEditDatePickerOpen = true;
   }
 
-  onEditDateChange(event: any) {
+  onEditDateChange(event: CustomEvent) {
     const val = event?.detail?.value;
     if (val) {
       this.editIsoDate = typeof val === 'string' ? val.split('T')[0] : val[0].split('T')[0];
@@ -482,9 +771,17 @@ export class HomePage implements OnInit {
       .subscribe(result => {
         this.selectedBuilding = { ...result.building };
         this.currentCardIsoDate = this.editIsoDate;
+        this.currentMapIsoDate = this.editIsoDate;
         this.currentSchedule = { ...result.schedule };
         this.isEditing = false;
-        this.showToast(`Зміни для «${result.building.name}» збережено!`);
+        this.refreshWorkloadMap();
+        if (this.plannerService.getAppSettingsSnapshot().notificationsEnabled) {
+          void this.nativePlatform.syncEventReminders(
+            this.plannerService.getAllEventsSnapshot(),
+            true
+          );
+        }
+        void this.showToast(`Зміни для «${result.building.name}» збережено!`);
       });
   }
 
@@ -501,9 +798,16 @@ export class HomePage implements OnInit {
   }
 
   resetMap() {
+    this.isProgrammaticPan = true;
     this.zoomLevel = 1.0;
     this.panX = 0;
     this.panY = 0;
+    if (this.panTimer) {
+      clearTimeout(this.panTimer);
+    }
+    this.panTimer = setTimeout(() => {
+      this.isProgrammaticPan = false;
+    }, 550);
   }
 
   // Підтвердження видалення будинку з карти в режимі конструктора
@@ -523,7 +827,8 @@ export class HomePage implements OnInit {
               if (this.selectedBuilding?.id === building.id) {
                 this.closeBottomSheet();
               }
-              this.showToast('Об\'єкт видалено');
+              this.refreshWorkloadMap();
+              void this.showToast('Об\'єкт видалено');
             });
           }
         }

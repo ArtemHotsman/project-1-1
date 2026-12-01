@@ -32,13 +32,13 @@
 /* Картка користувача */
 .user-card {
   background: var(--app-surface-color, #27272A);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.06));
   border-radius: 18px;
   padding: 16px 18px;
   display: flex;
   align-items: center;
   gap: 16px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--app-card-shadow, 0 6px 20px rgba(0, 0, 0, 0.35));
   transition: border-color 0.15s ease, transform 0.15s ease;
 
   &.clickable-card {
@@ -91,7 +91,7 @@
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: #18181B;
+    background: var(--app-bg-color, #18181B);
     border: 1px solid rgba(239, 68, 68, 0.6);
     color: var(--app-alert-color, #EF4444);
     display: flex;
@@ -179,22 +179,58 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 16px 4px;
+        padding: 14px 4px;
+        gap: 12px;
 
         .item-left {
           display: flex;
           align-items: center;
           gap: 14px;
+          min-width: 0;
+          flex: 1;
 
           .item-icon {
             font-size: 20px;
             color: var(--app-primary-text, #F4F4F5);
+            flex-shrink: 0;
           }
 
-          .item-title {
-            font-size: 14px;
-            font-weight: 500;
-            color: var(--app-primary-text, #F4F4F5);
+          .item-text-group {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+
+            .item-title {
+              font-size: 14px;
+              font-weight: 500;
+              color: var(--app-primary-text, #F4F4F5);
+            }
+
+            .item-subtitle {
+              font-size: 12px;
+              color: var(--app-secondary-text, #A1A1AA);
+            }
+          }
+        }
+
+        .inline-theme-control,
+        .inline-toggle-control {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-shrink: 0;
+
+          .theme-mode-icon {
+            font-size: 18px;
+            color: var(--app-primary-action, #6366F1);
+          }
+
+          ion-toggle {
+            --track-background: var(--app-handle-color, #3F3F46);
+            --track-background-checked: var(--app-primary-action, #6366F1);
+            --handle-background: #FFFFFF;
+            --handle-background-checked: #FFFFFF;
           }
         }
 
@@ -204,13 +240,13 @@
         }
 
         &:active {
-          opacity: 0.8;
+          opacity: 0.85;
         }
       }
 
       .item-divider {
         height: 1px;
-        background: rgba(255, 255, 255, 0.05);
+        background: var(--app-border-subtle, rgba(255, 255, 255, 0.06));
         margin-left: 38px;
       }
     }
@@ -227,7 +263,7 @@
     height: 50px;
     border-radius: 14px;
     background: var(--app-surface-color, #27272A);
-    border: 1px solid rgba(239, 68, 68, 0.2);
+    border: 1px solid rgba(239, 68, 68, 0.25);
     color: var(--app-alert-color, #EF4444);
     font-family: var(--app-font-title, 'Nunito', sans-serif);
     font-size: 14px;
@@ -236,7 +272,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+    box-shadow: var(--app-soft-shadow, 0 4px 14px rgba(0, 0, 0, 0.3));
     cursor: pointer;
     transition: background 0.15s ease, transform 0.15s ease;
 
@@ -370,122 +406,6 @@
     .avatar-hint {
       font-size: 12px;
       color: var(--app-secondary-text, #A1A1AA);
-    }
-  }
-
-  .edit-form {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-
-    .edit-field {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-
-      .field-label {
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--app-secondary-text, #A1A1AA);
-        padding-left: 2px;
-      }
-
-      .input-wrapper {
-        background: var(--app-surface-color, #27272A);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 14px;
-        height: 48px;
-        display: flex;
-        align-items: center;
-        padding: 0 14px;
-        transition: border-color 0.2s ease;
-
-        &:focus-within {
-          border-color: var(--app-primary-action, #6366F1);
-        }
-
-        .input-icon {
-          font-size: 18px;
-          color: var(--app-secondary-text, #A1A1AA);
-          margin-right: 10px;
-          flex-shrink: 0;
-        }
-
-        .form-input {
-          flex: 1;
-          min-width: 0;
-          background: transparent;
-          border: none;
-          outline: none;
-          font-family: var(--ion-font-family);
-          font-size: 14px;
-          color: var(--app-primary-text, #F4F4F5);
-          user-select: text;
-
-          &::placeholder {
-            color: rgba(161, 161, 170, 0.6);
-          }
-        }
-      }
-    }
-
-    .validation-error {
-      margin: 0;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--app-alert-color, #EF4444);
-      padding-left: 2px;
-    }
-
-    .edit-actions-row {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-top: 6px;
-
-      .action-btn {
-        flex: 1;
-        height: 48px;
-        border-radius: 14px;
-        font-family: var(--app-font-title, 'Nunito', sans-serif);
-        font-weight: 700;
-        font-size: 14px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        cursor: pointer;
-        transition: transform 0.15s ease, background 0.15s ease;
-
-        &:active {
-          transform: scale(0.98);
-        }
-      }
-
-      .cancel-btn {
-        background: var(--app-surface-color, #27272A);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        color: var(--app-primary-text, #F4F4F5);
-
-        &:active {
-          background: #323236;
-        }
-      }
-
-      .save-btn {
-        background: var(--app-primary-action, #6366F1);
-        border: none;
-        color: #FFFFFF;
-        box-shadow: 0 4px 16px rgba(99, 102, 241, 0.4);
-
-        .save-icon {
-          font-size: 18px;
-        }
-
-        &:active {
-          background: #575ae4;
-        }
-      }
     }
   }
 }

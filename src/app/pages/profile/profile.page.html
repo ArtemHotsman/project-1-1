@@ -76,9 +76,36 @@
             <div class="setting-item">
               <div class="item-left">
                 <ion-icon [name]="item.icon" class="item-icon"></ion-icon>
-                <span class="item-title">{{ item.title }}</span>
+                <div class="item-text-group">
+                  <span class="item-title">{{ item.title }}</span>
+                  @if (item.id === 'general') {
+                    <span class="item-subtitle">Тема: {{ isLightTheme ? 'Світла' : 'Темна' }}</span>
+                  } @else if (item.id === 'notifications') {
+                    <span class="item-subtitle">Нагадування за 15 хв до події</span>
+                  }
+                </div>
               </div>
-              <ion-icon name="chevron-forward-outline" class="item-chevron"></ion-icon>
+
+              @if (item.id === 'general') {
+                <div class="inline-theme-control" (click)="$event.stopPropagation()">
+                  <ion-icon [name]="isLightTheme ? 'sunny-outline' : 'moon-outline'" class="theme-mode-icon"></ion-icon>
+                  <ion-toggle
+                    [checked]="isLightTheme"
+                    (ionChange)="onThemeToggleChange($event.detail.checked)"
+                    aria-label="Перемкнути темну або світлу тему"
+                  ></ion-toggle>
+                </div>
+              } @else if (item.id === 'notifications') {
+                <div class="inline-toggle-control" (click)="$event.stopPropagation()">
+                  <ion-toggle
+                    [checked]="notificationsEnabled"
+                    (ionChange)="onNotificationsToggleChange($event.detail.checked)"
+                    aria-label="Увімкнути або вимкнути сповіщення за 15 хвилин"
+                  ></ion-toggle>
+                </div>
+              } @else {
+                <ion-icon name="chevron-forward-outline" class="item-chevron"></ion-icon>
+              }
             </div>
             @if (!last) {
               <div class="item-divider"></div>

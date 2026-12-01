@@ -1,7 +1,10 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { ActionSheetController, ToastController, ViewWillEnter } from '@ionic/angular';
+import { Subscription } from 'rxjs';
 import { ScheduleEvent, shiftIsoDate, toDisplayDate } from '../../models/planner.models';
 import { MockPlannerService } from '../../services/mock-planner.service';
+import { NativePlatformService } from '../../services/native-platform.service';
 
 @Component({
   selector: 'app-schedule',
@@ -9,11 +12,14 @@ import { MockPlannerService } from '../../services/mock-planner.service';
   styleUrls: ['./schedule.page.scss'],
   standalone: false
 })
-export class SchedulePage implements OnInit, ViewWillEnter {
+export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
 
   private plannerService = inject(MockPlannerService);
+  private nativePlatform = inject(NativePlatformService);
+  private router = inject(Router);
   private actionSheetCtrl = inject(ActionSheetController);
   private toastCtrl = inject(ToastController);
+  private eventsSub?: Subscription;
 
   // Поточна дата у форматі ISO (YYYY-MM-DD), за замовчуванням 2026-11-01 (як на макеті Figma)
   currentIsoDate = '2026-11-01';
@@ -27,6 +33,13 @@ export class SchedulePage implements OnInit, ViewWillEnter {
 
   ngOnInit() {
     this.loadEvents();
+    this.eventsSub = this.plannerService.getEventsChanged().subscribe(() => {
+      this.loadEvents();
+    });
+  }
+
+  ngOnDestroy() {
+    this.eventsSub?.unsubscribe();
   }
 
   // Щоразу при переході на вкладку розкладу автоматично освіжаємо список подій
@@ -40,6 +53,13 @@ export class SchedulePage implements OnInit, ViewWillEnter {
       .subscribe(data => {
         this.events = data;
       });
+  }
+
+  // Перехід із рядка події на карту з центруванням і підсвіткою будинку
+  openEventOnMap(item: ScheduleEvent) {
+    void this.nativePlatform.impactLight();
+    this.plannerService.requestMapFocus(item.buildingId, item.buildingName, item.date);
+    void this.router.navigate(['/tabs/home']);
   }
 
   // Необмежене перемикання дат: перехід на попередній день (-1 день)
@@ -59,7 +79,7 @@ export class SchedulePage implements OnInit, ViewWillEnter {
     this.isDatePickerOpen = true;
   }
 
-  onDateChange(event: any) {
+  onDateChange(event: CustomEvent) {
     const val = event?.detail?.value;
     if (val) {
       this.currentIsoDate = typeof val === 'string' ? val.split('T')[0] : val[0].split('T')[0];
