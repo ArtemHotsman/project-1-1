@@ -3,6 +3,7 @@ export interface BuildingDateSchedule {
   startTime: string;  // "09:00"
   endTime: string;    // "18:00"
   notes: string;      // Нотатки для цієї конкретної дати
+  isDefault?: boolean; // true, якщо підставлено стандартний графік об'єкта
 }
 
 export interface Building {
@@ -28,6 +29,7 @@ export interface ScheduleEvent {
   buildingId?: string;
   startTime?: string;
   endTime?: string;
+  source?: 'schedule' | 'custom';
 }
 
 export interface UserProfile {
@@ -42,6 +44,7 @@ export type AppThemeMode = 'dark' | 'light';
 export interface AppSettings {
   theme: AppThemeMode;
   notificationsEnabled: boolean;
+  showDailyRoute: boolean;
 }
 
 export interface MapFocusRequest {

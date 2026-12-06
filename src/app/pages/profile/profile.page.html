@@ -14,54 +14,115 @@
       (change)="onAvatarFileSelected($event)"
     />
 
-    <!-- Картка користувача -->
-    <section
-      class="user-card clickable-card"
-      (click)="openEditProfile()"
-      role="button"
-      tabindex="0"
-      (keydown.enter)="openEditProfile()"
-      aria-label="Редагувати профіль користувача"
-    >
-      <div class="avatar-wrapper">
-        <button
-          type="button"
-          class="avatar-circle clickable-avatar"
-          (click)="$event.stopPropagation(); triggerAvatarUpload('card')"
-          aria-label="Завантажити фото аватара"
-          title="Натисніть, щоб змінити фото"
-        >
-          @if (userProfile.avatarUrl) {
-            <img [src]="userProfile.avatarUrl" alt="Аватар користувача" class="avatar-image" />
-          } @else {
-            <span>{{ userProfile.initials }}</span>
-          }
-        </button>
-        @if (userProfile.avatarUrl) {
+    @if (isSignedIn) {
+      <!-- Картка користувача -->
+      <section
+        class="user-card clickable-card"
+        (click)="openEditProfile()"
+        role="button"
+        tabindex="0"
+        (keydown.enter)="openEditProfile()"
+        aria-label="Редагувати профіль користувача"
+      >
+        <div class="avatar-wrapper">
           <button
             type="button"
-            class="avatar-remove-badge"
-            (click)="$event.stopPropagation(); removeAvatar('card')"
-            aria-label="Видалити фото профілю"
-            title="Видалити фото"
+            class="avatar-circle clickable-avatar"
+            (click)="$event.stopPropagation(); triggerAvatarUpload('card')"
+            aria-label="Завантажити фото аватара"
+            title="Натисніть, щоб змінити фото"
           >
-            <ion-icon name="close"></ion-icon>
+            @if (userProfile.avatarUrl) {
+              <img [src]="userProfile.avatarUrl" alt="Аватар користувача" class="avatar-image" />
+            } @else {
+              <span>{{ userProfile.initials }}</span>
+            }
           </button>
-        }
-      </div>
-      <div class="user-info">
-        <h2 class="user-name">{{ userProfile.name }}</h2>
-        <span class="user-email">{{ userProfile.email }}</span>
-      </div>
-      <button
-        type="button"
-        class="edit-profile-btn"
-        (click)="$event.stopPropagation(); openEditProfile()"
-        aria-label="Редагувати профіль"
-      >
-        <ion-icon name="create-outline"></ion-icon>
-      </button>
-    </section>
+          @if (userProfile.avatarUrl) {
+            <button
+              type="button"
+              class="avatar-remove-badge"
+              (click)="$event.stopPropagation(); removeAvatar('card')"
+              aria-label="Видалити фото профілю"
+              title="Видалити фото"
+            >
+              <ion-icon name="close"></ion-icon>
+            </button>
+          }
+        </div>
+        <div class="user-info">
+          <h2 class="user-name">{{ userProfile.name }}</h2>
+          <span class="user-email">{{ userProfile.email }}</span>
+        </div>
+        <button
+          type="button"
+          class="edit-profile-btn"
+          (click)="$event.stopPropagation(); openEditProfile()"
+          aria-label="Редагувати профіль"
+        >
+          <ion-icon name="create-outline"></ion-icon>
+        </button>
+      </section>
+    } @else {
+      <!-- Екран входу в локальний профіль (без блокування карти та розкладу) -->
+      <section class="local-signin-card">
+        <div class="signin-header">
+          <div class="signin-badge-icon">
+            <ion-icon name="person-circle-outline"></ion-icon>
+          </div>
+          <div class="signin-heading">
+            <h2 class="signin-title">Вхід у локальний профіль</h2>
+            <p class="signin-subtitle">Введіть дані нового профілю або поверніться до демо-акаунта</p>
+          </div>
+        </div>
+
+        <div class="edit-form">
+          <div class="edit-field">
+            <label class="field-label" for="local-login-name">Ім'я та прізвище</label>
+            <div class="input-wrapper">
+              <ion-icon name="person-outline" class="input-icon"></ion-icon>
+              <input
+                id="local-login-name"
+                type="text"
+                [(ngModel)]="loginName"
+                (ngModelChange)="loginValidationError = ''"
+                placeholder="Наприклад: Іван Петренко"
+                class="form-input"
+              />
+            </div>
+          </div>
+
+          <div class="edit-field">
+            <label class="field-label" for="local-login-email">Email</label>
+            <div class="input-wrapper">
+              <ion-icon name="mail-outline" class="input-icon"></ion-icon>
+              <input
+                id="local-login-email"
+                type="email"
+                [(ngModel)]="loginEmail"
+                (ngModelChange)="loginValidationError = ''"
+                placeholder="name@example.com"
+                class="form-input"
+              />
+            </div>
+          </div>
+
+          @if (loginValidationError) {
+            <p class="validation-error">{{ loginValidationError }}</p>
+          }
+
+          <div class="edit-actions-row">
+            <button type="button" class="action-btn cancel-btn" (click)="signInDemoProfile()">
+              <span>Демо-профіль</span>
+            </button>
+            <button type="button" class="action-btn save-btn" (click)="signInWithForm()">
+              <ion-icon name="log-in-outline" class="save-icon"></ion-icon>
+              <span>Увійти</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    }
 
     <!-- Секція налаштувань -->
     <section class="settings-section">
@@ -116,12 +177,14 @@
     </section>
 
     <!-- Нижня кнопка виходу з акаунта з акцентом Alert (#EF4444) -->
-    <div class="bottom-action-wrapper">
-      <button class="logout-btn" (click)="onLogoutClick()">
-        <ion-icon name="log-out-outline" class="logout-icon"></ion-icon>
-        <span>Вийти з акаунта</span>
-      </button>
-    </div>
+    @if (isSignedIn) {
+      <div class="bottom-action-wrapper">
+        <button class="logout-btn" (click)="onLogoutClick()">
+          <ion-icon name="log-out-outline" class="logout-icon"></ion-icon>
+          <span>Вийти з акаунта</span>
+        </button>
+      </div>
+    }
   </div>
 
   <!-- Модальне вікно (Bottom Sheet) редагування профілю -->
@@ -220,6 +283,162 @@
               <span>Зберегти</span>
             </button>
           </div>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Модальне вікно «Конфіденційність та дані» -->
+  <ion-modal
+    [isOpen]="isPrivacyModalOpen"
+    (didDismiss)="closePrivacyModal()"
+    [breakpoints]="[0, 0.72, 0.9]"
+    [initialBreakpoint]="0.72"
+    class="profile-info-modal"
+  >
+    <ng-template>
+      <div class="app-modal-container">
+        <div class="modal-header">
+          <h2 class="modal-title">Конфіденційність та дані</h2>
+          <button
+            type="button"
+            class="close-modal-btn"
+            (click)="closePrivacyModal()"
+            aria-label="Закрити вікно конфіденційності"
+          >
+            <ion-icon name="close"></ion-icon>
+          </button>
+        </div>
+
+        <div class="info-modal-section">
+          <div class="info-section-head">
+            <span class="info-section-label">Системні дозволи</span>
+            <button type="button" class="mini-refresh-btn" (click)="refreshPermissionsStatus()" [disabled]="isLoadingPermissions">
+              <ion-icon name="refresh-outline"></ion-icon>
+              <span>Оновити</span>
+            </button>
+          </div>
+
+          <div class="permission-card">
+            <div class="permission-row">
+              <div class="permission-info">
+                <ion-icon name="camera-outline"></ion-icon>
+                <div>
+                  <span class="permission-title">Камера / Фото</span>
+                  <span class="permission-desc">Для завантаження фото профілю</span>
+                </div>
+              </div>
+              <span class="status-pill" [attr.data-status]="permissionsStatus.camera">
+                {{ permissionLabel(permissionsStatus.camera) }}
+              </span>
+            </div>
+
+            <div class="permission-divider"></div>
+
+            <div class="permission-row">
+              <div class="permission-info">
+                <ion-icon name="notifications-outline"></ion-icon>
+                <div>
+                  <span class="permission-title">Сповіщення</span>
+                  <span class="permission-desc">Локальні нагадування за 15 хв до події</span>
+                </div>
+              </div>
+              <div class="permission-actions">
+                <span class="status-pill" [attr.data-status]="permissionsStatus.notifications">
+                  {{ permissionLabel(permissionsStatus.notifications) }}
+                </span>
+                @if (permissionsStatus.notifications === 'prompt') {
+                  <button type="button" class="grant-pill-btn" (click)="requestNotificationsAccess()">
+                    Надати
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="info-modal-section">
+          <span class="info-section-label">Локальне сховище (localStorage)</span>
+          <div class="storage-summary-card">
+            <div class="storage-stat">
+              <span class="stat-value">{{ dataStats.buildingsCount }}</span>
+              <span class="stat-label">Об’єктів на карті</span>
+            </div>
+            <div class="storage-stat-divider"></div>
+            <div class="storage-stat">
+              <span class="stat-value">{{ dataStats.customEventsCount }}</span>
+              <span class="stat-label">Користувацьких подій</span>
+            </div>
+          </div>
+          <p class="storage-note">
+            Усі дані зберігаються локально на вашому пристрої та не передаються на сторонні сервери.
+          </p>
+          <button type="button" class="danger-reset-btn" (click)="confirmResetDefaultData()">
+            <ion-icon name="refresh-circle-outline"></ion-icon>
+            <span>Скинути дані до початкових</span>
+          </button>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Модальне вікно «Допомога та підтримка» -->
+  <ion-modal
+    [isOpen]="isHelpModalOpen"
+    (didDismiss)="closeHelpModal()"
+    [breakpoints]="[0, 0.78, 0.94]"
+    [initialBreakpoint]="0.78"
+    class="profile-info-modal"
+  >
+    <ng-template>
+      <div class="app-modal-container">
+        <div class="modal-header">
+          <h2 class="modal-title">Допомога та підтримка</h2>
+          <button
+            type="button"
+            class="close-modal-btn"
+            (click)="closeHelpModal()"
+            aria-label="Закрити вікно довідки"
+          >
+            <ion-icon name="close"></ion-icon>
+          </button>
+        </div>
+
+        <div class="help-cards-list">
+          <div class="help-card">
+            <div class="help-card-head">
+              <ion-icon name="map-outline"></ion-icon>
+              <span>2D-карта та маршрут дня</span>
+            </div>
+            <p class="help-card-text">
+              Перетягуйте карту пальцем або мишею, змінюйте масштаб кнопками <strong>+</strong> / <strong>-</strong> або колесом. Перемикач <strong>«Маршрут»</strong> під пошуком показує хронологічний шлях подій <strong>1 → 2 → 3</strong> на вибрану дату.
+            </p>
+          </div>
+
+          <div class="help-card">
+            <div class="help-card-head">
+              <ion-icon name="apps-outline"></ion-icon>
+              <span>Режим конструктора</span>
+            </div>
+            <p class="help-card-text">
+              Натисніть кнопку з сіткою <strong>3×3</strong> зліва знизу, щоб перетягувати будівлі по карті або видаляти зайві об’єкти. Нові координати зберігаються автоматично.
+            </p>
+          </div>
+
+          <div class="help-card">
+            <div class="help-card-head">
+              <ion-icon name="calendar-outline"></ion-icon>
+              <span>Картка об’єкта та розклад</span>
+            </div>
+            <p class="help-card-text">
+              Натисніть на будинок, щоб переглянути графік, нотатки та події. Якщо на дату немає окремого запису, підставляється <strong>Стандартний графік</strong>. У вкладці <strong>«Розклад»</strong> можна фільтрувати, редагувати події та переходити прямо до об’єкта на карті.
+            </p>
+          </div>
+        </div>
+
+        <div class="help-footer-version">
+          <span>Project 1.1 · Геопросторовий планувальник</span>
+          <span>Версія 0.0.1</span>
         </div>
       </div>
     </ng-template>

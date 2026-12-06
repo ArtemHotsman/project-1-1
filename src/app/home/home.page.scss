@@ -67,6 +67,60 @@
     pointer-events: none;
   }
 
+  .meta-chips-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    pointer-events: auto;
+  }
+
+  .route-toggle-chip {
+    pointer-events: auto;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--app-surface-color, #27272A);
+    border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.08));
+    color: var(--app-secondary-text, #A1A1AA);
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    box-shadow: var(--app-soft-shadow, 0 4px 12px rgba(0, 0, 0, 0.25));
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+    ion-icon {
+      font-size: 14px;
+    }
+
+    .route-count-pill {
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.08);
+      color: inherit;
+    }
+
+    &.active {
+      background: rgba(99, 102, 241, 0.18);
+      border-color: rgba(99, 102, 241, 0.55);
+      color: var(--app-primary-text, #F4F4F5);
+
+      ion-icon {
+        color: var(--app-primary-action, #6366F1);
+      }
+
+      .route-count-pill {
+        background: var(--app-primary-action, #6366F1);
+        color: #FFFFFF;
+      }
+    }
+  }
+
   .map-date-chip {
     pointer-events: auto;
     display: inline-flex;
@@ -136,8 +190,9 @@
     margin-top: 10px;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 14px;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 6px 10px 6px 12px;
     border-radius: 999px;
     background: rgba(99, 102, 241, 0.18);
     border: 1px solid rgba(99, 102, 241, 0.55);
@@ -145,11 +200,56 @@
     font-size: 12px;
     font-weight: 600;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
-    pointer-events: none;
+    pointer-events: auto;
 
-    ion-icon {
-      font-size: 16px;
-      color: var(--app-primary-action, #6366F1);
+    .constructor-banner-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+
+      ion-icon {
+        font-size: 15px;
+        color: var(--app-primary-action, #6366F1);
+      }
+    }
+
+    .constructor-banner-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .constructor-chip-btn {
+      border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.12));
+      background: var(--app-surface-color, #27272A);
+      color: var(--app-secondary-text, #A1A1AA);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+
+      ion-icon {
+        font-size: 13px;
+      }
+
+      &.active {
+        background: var(--app-primary-action, #6366F1);
+        border-color: transparent;
+        color: #FFFFFF;
+      }
+
+      &.undo-btn:not(:disabled) {
+        color: var(--app-primary-text, #F4F4F5);
+      }
+
+      &:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
     }
   }
 
@@ -242,6 +342,44 @@
   }
 }
 
+/* Шар маршруту дня (SVG-лінії + напрямні стрілки) */
+.map-route-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+
+  .route-line-segment {
+    stroke: var(--app-primary-action, #6366F1);
+    stroke-width: 2.5px;
+    stroke-dasharray: 6 5;
+    stroke-linecap: round;
+    opacity: 0.78;
+  }
+}
+
+.route-arrow-mid {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--app-primary-action, #6366F1);
+  border: 2px solid var(--app-bg-color, #18181B);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 6;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.45);
+
+  ion-icon {
+    font-size: 12px;
+  }
+}
+
 /* Маркер будинку */
 .building-marker {
   position: absolute;
@@ -270,6 +408,25 @@
       height: 64px;
       filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35));
       pointer-events: none;
+    }
+
+    .marker-route-order {
+      position: absolute;
+      top: -4px;
+      left: -4px;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: #F59E0B;
+      border: 2px solid var(--app-bg-color, #18181B);
+      color: #18181B;
+      font-size: 11px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
 
     .marker-workload-badge {
@@ -430,45 +587,6 @@
   }
 }
 
-.circle-btn {
-  pointer-events: auto;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
-  cursor: pointer;
-  transition: transform 0.18s ease, background-color 0.18s ease;
-
-  ion-icon {
-    font-size: 22px;
-  }
-
-  &:active {
-    transform: scale(0.92);
-  }
-}
-
-.surface-btn {
-  background: var(--app-surface-color, #27272A);
-  color: var(--app-primary-text, #F4F4F5);
-
-  &.active-constructor {
-    background: var(--app-primary-action, #6366F1);
-    color: #FFFFFF;
-    border-color: rgba(255, 255, 255, 0.25);
-    box-shadow: 0 0 20px rgba(99, 102, 241, 0.55);
-  }
-}
-
-.primary-btn {
-  background: var(--app-primary-action, #6366F1);
-  color: #FFFFFF;
-}
-
 .action-buttons-left {
   position: absolute;
   bottom: 104px;
@@ -522,331 +640,7 @@
   }
 }
 
-/* 4. Фрейм 2: Висувний Bottom Sheet картки об'єкта */
-.bottom-sheet-panel {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  max-height: 64vh;
-  background: var(--app-bg-color, #18181B);
-  border-top-left-radius: 28px;
-  border-top-right-radius: 28px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 -12px 38px rgba(0, 0, 0, 0.7);
-  padding: 12px 20px 100px 20px; /* 100px знизу під плаваючий бар */
-  transform: translateY(105%);
-  visibility: hidden;
-  pointer-events: none;
-  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s ease;
-  z-index: 50;
-  overflow-y: auto;
-
-  &.open {
-    transform: translateY(0);
-    visibility: visible;
-    pointer-events: auto;
-  }
-
-  .sheet-handle {
-    width: 42px;
-    height: 4px;
-    border-radius: 3px;
-    background: var(--app-handle-color, #3F3F46);
-    margin: 0 auto 16px auto;
-  }
-
-  .sheet-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 16px;
-
-    .sheet-title-group {
-      display: flex;
-      align-items: baseline;
-      gap: 14px;
-
-      .building-title {
-        margin: 0;
-        font-family: var(--app-font-title, 'Nunito', sans-serif);
-        font-size: 24px;
-        font-weight: 800;
-        color: var(--app-primary-text, #F4F4F5);
-      }
-
-      .card-date-navigator {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-
-        .date-arrow-mini {
-          background: transparent;
-          border: none;
-          color: var(--app-secondary-text, #A1A1AA);
-          font-size: 15px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          padding: 2px;
-          border-radius: 4px;
-
-          &:active {
-            color: #FFFFFF;
-          }
-        }
-
-        .building-date {
-          font-size: 13px;
-          font-weight: 600;
-          color: var(--app-alert-color, #EF4444);
-          letter-spacing: 0.3px;
-
-          &.clickable-date {
-            cursor: pointer;
-            padding: 2px 6px;
-            border-radius: 6px;
-            background: rgba(239, 68, 68, 0.08);
-            border: 1px dashed rgba(239, 68, 68, 0.3);
-            transition: background 0.15s ease;
-
-            &:active {
-              background: rgba(239, 68, 68, 0.2);
-            }
-          }
-        }
-      }
-    }
-
-    .close-sheet-btn {
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background: transparent;
-      border: none;
-      color: var(--app-secondary-text, #A1A1AA);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-
-      ion-icon {
-        font-size: 22px;
-      }
-
-      &:active {
-        color: #FFFFFF;
-      }
-    }
-  }
-
-  .sheet-body {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-
-    .info-card {
-      background: var(--app-surface-color, #27272A);
-      border-radius: 16px;
-      padding: 16px;
-      border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.06));
-
-      .card-header {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 6px;
-
-        .card-icon {
-          font-size: 18px;
-          color: var(--app-secondary-text, #A1A1AA);
-        }
-
-        .card-title {
-          font-size: 14px;
-          font-weight: 600;
-          color: var(--app-primary-text, #F4F4F5);
-        }
-      }
-
-      .card-desc {
-        margin: 0;
-        font-size: 13px;
-        color: var(--app-secondary-text, #A1A1AA);
-        line-height: 1.45;
-      }
-    }
-
-    .edit-action-btn {
-      margin-top: 4px;
-      width: 100%;
-      height: 50px;
-      border-radius: 14px;
-      background: var(--app-primary-action, #6366F1);
-      border: none;
-      color: #FFFFFF;
-      font-family: var(--app-font-title, 'Nunito', sans-serif);
-      font-weight: 700;
-      font-size: 15px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      box-shadow: 0 6px 18px rgba(99, 102, 241, 0.4);
-      cursor: pointer;
-      transition: transform 0.15s ease, background 0.15s ease;
-
-      .edit-btn-icon {
-        font-size: 18px;
-      }
-
-      &:active {
-        transform: scale(0.98);
-        background: #575ae4;
-      }
-    }
-
-    .events-summary-card .sheet-events-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin-top: 4px;
-
-      .sheet-event-row {
-        display: flex;
-        align-items: baseline;
-        gap: 10px;
-        font-size: 13px;
-
-        .sheet-event-time {
-          font-weight: 700;
-          color: var(--app-primary-action, #6366F1);
-          flex-shrink: 0;
-        }
-
-        .sheet-event-title {
-          color: var(--app-primary-text, #F4F4F5);
-        }
-      }
-    }
-
-    .add-event-action-btn {
-      width: 100%;
-      height: 44px;
-      border-radius: 14px;
-      background: rgba(99, 102, 241, 0.12);
-      border: 1px dashed rgba(99, 102, 241, 0.5);
-      color: var(--app-primary-action, #6366F1);
-      font-family: var(--app-font-title, 'Nunito', sans-serif);
-      font-weight: 700;
-      font-size: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      cursor: pointer;
-
-      .add-event-icon {
-        font-size: 18px;
-      }
-
-      &:active {
-        background: rgba(99, 102, 241, 0.22);
-      }
-    }
-
-    .inline-event-form {
-      background: var(--app-surface-color, #27272A);
-      border: 1px solid rgba(99, 102, 241, 0.35);
-      border-radius: 16px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-
-      .inline-form-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-
-        .inline-form-title {
-          font-family: var(--app-font-title, 'Nunito', sans-serif);
-          font-size: 14px;
-          font-weight: 700;
-          color: var(--app-primary-text, #F4F4F5);
-        }
-
-        .inline-close-btn {
-          width: 28px;
-          height: 28px;
-          border-radius: 50%;
-          border: none;
-          background: transparent;
-          color: var(--app-secondary-text, #A1A1AA);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-        }
-      }
-
-      .conflict-warning-box {
-        background: rgba(245, 158, 11, 0.12);
-        border: 1px solid rgba(245, 158, 11, 0.55);
-        border-radius: 12px;
-        padding: 12px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-
-        .conflict-header {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          color: #F59E0B;
-          font-size: 13px;
-          font-weight: 700;
-        }
-
-        .conflict-message {
-          margin: 0;
-          font-size: 12px;
-          line-height: 1.4;
-          color: var(--app-primary-text, #F4F4F5);
-        }
-
-        .conflict-actions {
-          display: flex;
-          gap: 8px;
-
-          .conflict-btn {
-            flex: 1;
-            height: 36px;
-            border-radius: 10px;
-            font-size: 12px;
-            font-weight: 700;
-            border: none;
-            cursor: pointer;
-          }
-
-          .change-btn {
-            background: var(--app-bg-color, #18181B);
-            color: var(--app-primary-text, #F4F4F5);
-            border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.12));
-          }
-
-          .force-btn {
-            background: #F59E0B;
-            color: #18181B;
-          }
-        }
-      }
-    }
-  }
-}
-
-/* 5. Адаптація Головного екрана для широких екранів (Desktop) */
+/* 4. Адаптація Головного екрана для широких екранів (Desktop) */
 @media (min-width: 768px) {
   .top-overlay:not(.sheet-open) {
     text-align: center;
@@ -858,20 +652,6 @@
       margin-left: auto;
       margin-right: auto;
       text-align: left;
-    }
-  }
-
-  .bottom-sheet-panel {
-    left: 50%;
-    right: auto;
-    width: min(560px, calc(100% - 32px));
-    max-height: 74vh;
-    transform: translate(-50%, 105%);
-    border-left: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.1));
-    border-right: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.1));
-
-    &.open {
-      transform: translate(-50%, 0);
     }
   }
 }

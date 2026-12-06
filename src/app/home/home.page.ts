@@ -1,6 +1,6 @@
-import { Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { AlertController, ToastController, ViewDidEnter } from '@ionic/angular';
-import { Subscription } from 'rxjs';
+import { Subscription, take } from 'rxjs';
 import {
   Building,
   BuildingDateSchedule,
@@ -14,6 +14,20 @@ import {
 } from '../models/planner.models';
 import { MockPlannerService } from '../services/mock-planner.service';
 import { NativePlatformService } from '../services/native-platform.service';
+
+interface RouteSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  midX: number;
+  midY: number;
+  angleDeg: number;
+}
+
+type ConstructorUndoAction =
+  | { type: 'move'; buildingId: string; buildingName: string; prevX: number; prevY: number }
+  | { type: 'delete'; building: Building; events: ScheduleEvent[] };
 
 @Component({
   selector: 'app-home',
@@ -41,6 +55,14 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   todayIsoDate = getTodayIsoDate();
   isMapDatePickerOpen = false;
   workloadMap: Record<string, BuildingWorkloadInfo> = {};
+  mapHighlightedDates: Array<{ date: string; textColor: string; backgroundColor: string }> = [];
+  cardHighlightedDates: Array<{ date: string; textColor: string; backgroundColor: string }> = [];
+
+  // Стан візуального маршруту дня на карті
+  showDailyRoute = true;
+  routeSegments: RouteSegment[] = [];
+  routeStopLabels: Record<string, string> = {};
+  routeStopsCount = 0;
 
   // Підсвічування будинку при переході з розкладу
   highlightedBuildingId: string | null = null;
@@ -49,8 +71,10 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   private panTimer?: ReturnType<typeof setTimeout>;
   private pendingFocusRequest: MapFocusRequest | null = null;
 
-  // Стан режиму конструктора (перетягування будинків на карті)
+  // Стан режиму конструктора (перетягування будинків на карті, сітка 2.5% та Undo)
   isConstructorMode = false;
+  snapToGrid = true;
+  constructorUndoStack: ConstructorUndoAction[] = [];
   draggingBuildingId: string | null = null;
   private draggingBuildingPointerId: number | null = null;
   private dragBuildingStartX = 0;
@@ -66,8 +90,9 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   isCardDatePickerOpen = false;
   isEditDatePickerOpen = false;
 
-  // Компактна форма додавання події з картки об'єкта
+  // Компактна форма додавання / редагування події з картки об'єкта
   isAddingEvent = false;
+  editingEventId: string | null = null;
   newEventStartTime = '10:00';
   newEventEndTime = '11:00';
   newEventTitle = '';
@@ -77,6 +102,7 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   // Стан режиму редагування об'єкта
   isEditing = false;
   editName = '';
+  editAddress = '';
   editIsoDate = '2026-10-03';
   editStartTime = '09:00';
   editEndTime = '18:00';
@@ -85,6 +111,7 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   // Стан режиму створення нового об'єкта
   isCreateModalOpen = false;
   createName = '';
+  createAddress = '';
   createSchedule = '09:00 - 18:00';
   createNotes = '';
   createX = 50;
@@ -123,6 +150,13 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
     );
 
     this.subscriptions.add(
+      this.plannerService.getAppSettings().subscribe(settings => {
+        this.showDailyRoute = settings.showDailyRoute;
+        this.refreshDailyRoute();
+      })
+    );
+
+    this.subscriptions.add(
       this.plannerService.getMapFocusRequests().subscribe(req => {
         this.pendingFocusRequest = req;
         // Якщо viewport вже доступний (вкладка активна), фокусуємось одразу
@@ -143,6 +177,11 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
     if (this.pendingFocusRequest) {
       this.applyPendingFocusRequest();
     }
+  }
+
+  @HostListener('window:resize')
+  onWindowResize() {
+    this.refreshDailyRoute();
   }
 
   ngOnDestroy() {
@@ -178,6 +217,98 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
 
   refreshWorkloadMap() {
     this.workloadMap = this.plannerService.getBuildingWorkloadMap(this.currentMapIsoDate);
+    this.refreshHighlightedDates();
+    this.refreshDailyRoute();
+  }
+
+  toggleDailyRoute() {
+    const next = !this.showDailyRoute;
+    this.plannerService.updateShowDailyRoute(next);
+    void this.nativePlatform.impactLight();
+  }
+
+  refreshDailyRoute() {
+    this.plannerService.getEvents(this.currentMapIsoDate, 'all', true).pipe(take(1)).subscribe(events => {
+      const orderedBuildings: Building[] = [];
+
+      for (const evt of events) {
+        const matched = this.filteredBuildings.find(b =>
+          (evt.buildingId && b.id === evt.buildingId) ||
+          b.name.toLowerCase() === evt.buildingName.toLowerCase()
+        );
+        if (!matched) {
+          continue;
+        }
+        const prev = orderedBuildings[orderedBuildings.length - 1];
+        if (!prev || prev.id !== matched.id) {
+          orderedBuildings.push(matched);
+        }
+      }
+
+      this.routeStopsCount = orderedBuildings.length;
+
+      if (!this.showDailyRoute || orderedBuildings.length < 2) {
+        this.routeSegments = [];
+        this.routeStopLabels = {};
+        return;
+      }
+
+      const stopOrders = new Map<string, number[]>();
+      orderedBuildings.forEach((b, index) => {
+        const list = stopOrders.get(b.id) || [];
+        list.push(index + 1);
+        stopOrders.set(b.id, list);
+      });
+
+      const nextLabels: Record<string, string> = {};
+      stopOrders.forEach((orders, id) => {
+        nextLabels[id] = orders.join(', ');
+      });
+      this.routeStopLabels = nextLabels;
+
+      const viewportEl = this.mapViewportRef?.nativeElement;
+      const width = viewportEl?.clientWidth || window.innerWidth || 1;
+      const height = viewportEl?.clientHeight || window.innerHeight || 1;
+
+      const nextSegments: RouteSegment[] = [];
+      for (let i = 0; i < orderedBuildings.length - 1; i++) {
+        const from = orderedBuildings[i];
+        const to = orderedBuildings[i + 1];
+        const dxPx = ((to.x - from.x) / 100) * width;
+        const dyPx = ((to.y - from.y) / 100) * height;
+        const angleDeg = (Math.atan2(dyPx, dxPx) * 180) / Math.PI;
+        nextSegments.push({
+          x1: from.x,
+          y1: from.y,
+          x2: to.x,
+          y2: to.y,
+          midX: (from.x + to.x) / 2,
+          midY: (from.y + to.y) / 2,
+          angleDeg
+        });
+      }
+      this.routeSegments = nextSegments;
+    });
+  }
+
+  private refreshHighlightedDates() {
+    const mapDates = this.plannerService.getDatesWithEvents();
+    this.mapHighlightedDates = this.toDatetimeHighlights(mapDates);
+
+    if (this.selectedBuilding) {
+      const cardDates = this.plannerService.getDatesWithEvents(undefined, this.selectedBuilding.id);
+      this.cardHighlightedDates = this.toDatetimeHighlights(cardDates);
+    } else {
+      this.cardHighlightedDates = [];
+    }
+  }
+
+  private toDatetimeHighlights(dates: string[]): Array<{ date: string; textColor: string; backgroundColor: string }> {
+    return dates.map(date => ({
+      date,
+      textColor: 'var(--app-primary-text, #F4F4F5)',
+      backgroundColor: 'rgba(99, 102, 241, 0.24)'
+    }));
   }
 
   // Навігація дати на карті (компактний чіп під пошуком)
@@ -281,13 +412,13 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   private applySearchFilter() {
     if (!this.searchQuery) {
       this.filteredBuildings = [...this.buildings];
-      return;
+    } else {
+      this.filteredBuildings = this.buildings.filter(b =>
+        b.name.toLowerCase().includes(this.searchQuery) ||
+        (b.address || '').toLowerCase().includes(this.searchQuery)
+      );
     }
-
-    this.filteredBuildings = this.buildings.filter(b =>
-      b.name.toLowerCase().includes(this.searchQuery) ||
-      (b.address || '').toLowerCase().includes(this.searchQuery)
-    );
+    this.refreshDailyRoute();
   }
 
   getBuildingsCounterText(): string {
@@ -399,6 +530,34 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
     }
   }
 
+  toggleSnapToGrid() {
+    this.snapToGrid = !this.snapToGrid;
+    void this.nativePlatform.impactLight();
+  }
+
+  undoConstructorAction() {
+    const action = this.constructorUndoStack.pop();
+    if (!action) return;
+
+    if (action.type === 'move') {
+      this.plannerService
+        .updateBuildingCoordinates(action.buildingId, action.prevX, action.prevY)
+        .subscribe(() => {
+          this.refreshDailyRoute();
+          void this.nativePlatform.impactMedium();
+          void this.showToast(`Переміщення «${action.buildingName}» скасовано`);
+        });
+      return;
+    }
+
+    this.plannerService.restoreBuilding(action.building, action.events).subscribe(() => {
+      this.refreshWorkloadMap();
+      this.syncRemindersIfEnabled();
+      void this.nativePlatform.impactMedium();
+      void this.showToast(`Об'єкт «${action.building.name}» відновлено`);
+    });
+  }
+
   // Перетягування конкретного будинку в режимі конструктора
   onBuildingPointerDown(event: PointerEvent, building: Building) {
     if (!this.isConstructorMode || event.button !== 0) return;
@@ -446,8 +605,9 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
     const deltaXPercent = (dx / (width * this.zoomLevel)) * 100;
     const deltaYPercent = (dy / (height * this.zoomLevel)) * 100;
 
-    this.draggedBuildingRef.x = this.clampPercent(this.dragBuildingInitialX + deltaXPercent);
-    this.draggedBuildingRef.y = this.clampPercent(this.dragBuildingInitialY + deltaYPercent);
+    this.draggedBuildingRef.x = this.applyGridSnap(this.dragBuildingInitialX + deltaXPercent);
+    this.draggedBuildingRef.y = this.applyGridSnap(this.dragBuildingInitialY + deltaYPercent);
+    this.refreshDailyRoute();
   }
 
   onBuildingPointerUp(event: PointerEvent) {
@@ -469,15 +629,38 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
     }
 
     const updatedId = this.draggingBuildingId;
-    const finalX = this.draggedBuildingRef.x;
-    const finalY = this.draggedBuildingRef.y;
+    const buildingName = this.draggedBuildingRef.name;
+    const prevX = this.dragBuildingInitialX;
+    const prevY = this.dragBuildingInitialY;
+    const finalX = this.applyGridSnap(this.draggedBuildingRef.x);
+    const finalY = this.applyGridSnap(this.draggedBuildingRef.y);
 
+    this.draggedBuildingRef.x = finalX;
+    this.draggedBuildingRef.y = finalY;
     this.draggingBuildingId = null;
     this.draggingBuildingPointerId = null;
     this.draggedBuildingRef = null;
 
+    if (finalX !== prevX || finalY !== prevY) {
+      this.constructorUndoStack.push({
+        type: 'move',
+        buildingId: updatedId,
+        buildingName,
+        prevX,
+        prevY
+      });
+    }
+
     void this.nativePlatform.impactMedium();
     this.plannerService.updateBuildingCoordinates(updatedId, finalX, finalY).subscribe();
+  }
+
+  private applyGridSnap(val: number): number {
+    if (!this.snapToGrid) {
+      return this.clampPercent(val);
+    }
+    const stepped = Math.round(val / 2.5) * 2.5;
+    return this.clampPercent(stepped);
   }
 
   private clampPercent(val: number): number {
@@ -502,6 +685,7 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
     }
 
     this.loadScheduleForCurrentCardDate();
+    this.refreshHighlightedDates();
     this.isBottomSheetOpen = true;
   }
 
@@ -560,14 +744,26 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
     }, 360);
   }
 
-  // Керування компактною формою додавання події з картки об'єкта
+  // Керування компактною формою додавання / редагування події з картки об'єкта
   openAddEventForm() {
     this.isAddingEvent = true;
+    this.editingEventId = null;
     this.newEventStartTime = '10:00';
     this.newEventEndTime = '11:00';
     this.newEventTitle = '';
     this.eventValidationError = '';
     this.conflictWarningEvent = null;
+  }
+
+  editBuildingEvent(evt: ScheduleEvent) {
+    this.isAddingEvent = true;
+    this.editingEventId = evt.id;
+    this.newEventStartTime = evt.startTime || evt.time || '10:00';
+    this.newEventEndTime = evt.endTime || '11:00';
+    this.newEventTitle = evt.description || '';
+    this.eventValidationError = '';
+    this.conflictWarningEvent = null;
+    void this.nativePlatform.impactLight();
   }
 
   cancelAddEventForm() {
@@ -581,6 +777,7 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
 
   private resetAddEventForm() {
     this.isAddingEvent = false;
+    this.editingEventId = null;
     this.eventValidationError = '';
     this.conflictWarningEvent = null;
   }
@@ -606,7 +803,8 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
         this.currentCardIsoDate,
         this.newEventStartTime,
         this.newEventEndTime,
-        this.selectedBuilding.id
+        this.selectedBuilding.id,
+        this.editingEventId ?? undefined
       );
 
       if (conflict) {
@@ -616,30 +814,70 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
       }
     }
 
-    this.plannerService
-      .addBuildingEvent(
-        this.selectedBuilding.id,
-        this.currentCardIsoDate,
-        this.newEventStartTime,
-        this.newEventEndTime,
-        cleanTitle
-      )
-      .subscribe(() => {
-        this.currentMapIsoDate = this.currentCardIsoDate;
-        this.resetAddEventForm();
-        this.loadScheduleForCurrentCardDate();
-        this.refreshWorkloadMap();
-        void this.nativePlatform.impactLight();
+    const isUpdating = Boolean(this.editingEventId);
+    const save$ = this.editingEventId
+      ? this.plannerService.updateBuildingEvent(
+          this.editingEventId,
+          this.newEventStartTime,
+          this.newEventEndTime,
+          cleanTitle
+        )
+      : this.plannerService.addBuildingEvent(
+          this.selectedBuilding.id,
+          this.currentCardIsoDate,
+          this.newEventStartTime,
+          this.newEventEndTime,
+          cleanTitle
+        );
 
-        if (this.plannerService.getAppSettingsSnapshot().notificationsEnabled) {
-          void this.nativePlatform.syncEventReminders(
-            this.plannerService.getAllEventsSnapshot(),
-            true
-          );
+    save$.subscribe(() => {
+      this.currentMapIsoDate = this.currentCardIsoDate;
+      this.resetAddEventForm();
+      this.loadScheduleForCurrentCardDate();
+      this.refreshWorkloadMap();
+      void this.nativePlatform.impactLight();
+      this.syncRemindersIfEnabled();
+      void this.showToast(isUpdating ? 'Подію оновлено' : 'Подію додано до розкладу');
+    });
+  }
+
+  async confirmDeleteBuildingEvent(evt: ScheduleEvent) {
+    const alert = await this.alertCtrl.create({
+      header: 'Видалити подію?',
+      message: `Подію «${evt.description}» (${evt.startTime || evt.time}) буде видалено з розкладу.`,
+      cssClass: 'dark-alert',
+      buttons: [
+        { text: 'Скасувати', role: 'cancel' },
+        {
+          text: 'Видалити',
+          role: 'destructive',
+          cssClass: 'alert-btn-danger',
+          handler: () => {
+            this.plannerService.deleteBuildingEvent(evt.id).subscribe(deleted => {
+              if (!deleted) return;
+              if (this.editingEventId === evt.id) {
+                this.resetAddEventForm();
+              }
+              this.loadScheduleForCurrentCardDate();
+              this.refreshWorkloadMap();
+              void this.nativePlatform.impactMedium();
+              this.syncRemindersIfEnabled();
+              void this.showToast('Подію видалено');
+            });
+          }
         }
+      ]
+    });
+    await alert.present();
+  }
 
-        void this.showToast('Подію додано до розкладу');
-      });
+  private syncRemindersIfEnabled() {
+    if (this.plannerService.getAppSettingsSnapshot().notificationsEnabled) {
+      void this.nativePlatform.syncEventReminders(
+        this.plannerService.getAllEventsSnapshot(),
+        true
+      );
+    }
   }
 
   resolveConflictByChangingTime() {
@@ -651,6 +889,7 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
     if (!this.selectedBuilding) return;
     this.resetAddEventForm();
     this.editName = this.selectedBuilding.name;
+    this.editAddress = this.selectedBuilding.address || '';
     this.editIsoDate = this.currentCardIsoDate;
 
     if (this.currentSchedule) {
@@ -670,6 +909,7 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   openCreateModal() {
     const defaultCoords = this.plannerService.getNextBuildingCoordinates();
     this.createName = '';
+    this.createAddress = '';
     this.createSchedule = '09:00 - 18:00';
     this.createNotes = '';
     this.createX = Math.round(defaultCoords.x);
@@ -720,19 +960,15 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
         this.createSchedule,
         this.createNotes,
         this.currentMapIsoDate,
-        { x: this.createX, y: this.createY }
+        { x: this.createX, y: this.createY },
+        this.createAddress
       )
       .subscribe(() => {
         this.isCreateModalOpen = false;
         this.createValidationError = '';
         void this.nativePlatform.impactMedium();
         this.refreshWorkloadMap();
-        if (this.plannerService.getAppSettingsSnapshot().notificationsEnabled) {
-          void this.nativePlatform.syncEventReminders(
-            this.plannerService.getAllEventsSnapshot(),
-            true
-          );
-        }
+        this.syncRemindersIfEnabled();
         void this.showToast('Об\'єкт створено');
       });
   }
@@ -766,7 +1002,8 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
         this.editIsoDate,
         this.editStartTime,
         this.editEndTime,
-        this.editNotes
+        this.editNotes,
+        this.editAddress
       )
       .subscribe(result => {
         this.selectedBuilding = { ...result.building };
@@ -775,12 +1012,7 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
         this.currentSchedule = { ...result.schedule };
         this.isEditing = false;
         this.refreshWorkloadMap();
-        if (this.plannerService.getAppSettingsSnapshot().notificationsEnabled) {
-          void this.nativePlatform.syncEventReminders(
-            this.plannerService.getAllEventsSnapshot(),
-            true
-          );
-        }
+        this.syncRemindersIfEnabled();
         void this.showToast(`Зміни для «${result.building.name}» збережено!`);
       });
   }
@@ -823,11 +1055,20 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
           role: 'destructive',
           cssClass: 'alert-btn-danger',
           handler: () => {
-            this.plannerService.deleteBuilding(building.id).subscribe(() => {
+            const buildingSnapshot: Building = JSON.parse(JSON.stringify(building));
+            const relatedEvents = this.plannerService.getCustomEventsForBuildingSnapshot(building.id);
+            this.plannerService.deleteBuilding(building.id).subscribe(deleted => {
+              if (!deleted) return;
+              this.constructorUndoStack.push({
+                type: 'delete',
+                building: buildingSnapshot,
+                events: relatedEvents
+              });
               if (this.selectedBuilding?.id === building.id) {
                 this.closeBottomSheet();
               }
               this.refreshWorkloadMap();
+              this.syncRemindersIfEnabled();
               void this.showToast('Об\'єкт видалено');
             });
           }

@@ -30,8 +30,25 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-bottom: 22px;
+
+  .today-pill-btn {
+    border: none;
+    background: rgba(99, 102, 241, 0.16);
+    color: var(--app-primary-action, #6366F1);
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 999px;
+    padding: 5px 12px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+
+    &:active {
+      background: rgba(99, 102, 241, 0.28);
+    }
+  }
 
   .nav-arrow-btn {
     background: transparent;
@@ -183,6 +200,41 @@
         }
       }
 
+      .event-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: 8px;
+        flex-shrink: 0;
+
+        .event-action-btn {
+          width: 30px;
+          height: 30px;
+          border-radius: 8px;
+          border: none;
+          background: rgba(255, 255, 255, 0.04);
+          color: var(--app-secondary-text, #A1A1AA);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+
+          ion-icon {
+            font-size: 16px;
+          }
+
+          &:active {
+            color: var(--app-primary-action, #6366F1);
+            background: rgba(99, 102, 241, 0.14);
+          }
+
+          &.danger:active {
+            color: var(--app-alert-color, #EF4444);
+            background: rgba(239, 68, 68, 0.14);
+          }
+        }
+      }
+
       .event-map-icon {
         font-size: 18px;
         color: var(--app-secondary-text, #A1A1AA);
@@ -268,5 +320,28 @@
       transform: scale(0.98);
       background: var(--app-surface-active, #323236);
     }
+  }
+}
+
+.edit-modal-subtitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--app-surface-color, #27272A);
+  border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.06));
+
+  .subtitle-building {
+    font-family: var(--app-font-title, 'Nunito', sans-serif);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--app-primary-text, #F4F4F5);
+  }
+
+  .subtitle-date {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--app-alert-color, #EF4444);
   }
 }

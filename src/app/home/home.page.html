@@ -17,7 +17,23 @@
           {{ getBuildingsCounterText() }}
         </div>
 
-        <div class="map-date-chip">
+        <div class="meta-chips-group">
+          <button
+            type="button"
+            class="route-toggle-chip"
+            [class.active]="showDailyRoute"
+            (click)="toggleDailyRoute()"
+            [attr.aria-pressed]="showDailyRoute"
+            title="Показати або приховати маршрут дня на карті"
+          >
+            <ion-icon name="git-branch-outline"></ion-icon>
+            <span>Маршрут</span>
+            @if (routeStopsCount >= 2) {
+              <span class="route-count-pill">{{ routeStopsCount }}</span>
+            }
+          </button>
+
+          <div class="map-date-chip">
           <button type="button" class="chip-arrow-btn" (click)="prevMapDay()" aria-label="Попередній день на карті">
             <ion-icon name="chevron-back-outline"></ion-icon>
           </button>
@@ -39,12 +55,38 @@
             </button>
           }
         </div>
+        </div>
       </div>
 
       @if (isConstructorMode) {
         <div class="constructor-banner">
-          <ion-icon name="move-outline"></ion-icon>
-          <span>Режим конструктора: перетягуйте будинки</span>
+          <div class="constructor-banner-title">
+            <ion-icon name="move-outline"></ion-icon>
+            <span>Конструктор</span>
+          </div>
+          <div class="constructor-banner-actions">
+            <button
+              type="button"
+              class="constructor-chip-btn"
+              [class.active]="snapToGrid"
+              (click)="toggleSnapToGrid()"
+              [attr.aria-pressed]="snapToGrid"
+              title="Прив'язка координат до сітки 2.5%"
+            >
+              <ion-icon name="grid-outline"></ion-icon>
+              <span>Сітка 2.5%</span>
+            </button>
+            <button
+              type="button"
+              class="constructor-chip-btn undo-btn"
+              [disabled]="constructorUndoStack.length === 0"
+              (click)="undoConstructorAction()"
+              title="Скасувати останнє переміщення або видалення"
+            >
+              <ion-icon name="arrow-undo-outline"></ion-icon>
+              <span>Undo</span>
+            </button>
+          </div>
         </div>
       }
     } @else {
@@ -81,6 +123,34 @@
       [class.is-dragging]="isDragging"
       [class.is-programmatic-pan]="isProgrammaticPan"
     >
+      <!-- Візуальний маршрут дня (лінії + напрямні стрілки) -->
+      @if (showDailyRoute && routeSegments.length > 0) {
+        <svg class="map-route-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          @for (seg of routeSegments; track $index) {
+            <line
+              class="route-line-segment"
+              [attr.x1]="seg.x1"
+              [attr.y1]="seg.y1"
+              [attr.x2]="seg.x2"
+              [attr.y2]="seg.y2"
+              vector-effect="non-scaling-stroke"
+            />
+          }
+        </svg>
+
+        @for (seg of routeSegments; track $index) {
+          <div
+            class="route-arrow-mid"
+            [style.left.%]="seg.midX"
+            [style.top.%]="seg.midY"
+            [style.transform]="'translate(-50%, -50%) rotate(' + seg.angleDeg + 'deg)'"
+            aria-hidden="true"
+          >
+            <ion-icon name="chevron-forward"></ion-icon>
+          </div>
+        }
+      }
+
       <!-- Інтерактивні маркери будинків -->
       @for (building of filteredBuildings; track building.id) {
         <div
@@ -126,6 +196,12 @@
               <line x1="24" y1="18" x2="24" y2="31" stroke="rgba(165, 180, 252, 0.5)" stroke-width="1"/>
               <line x1="52" y1="18" x2="52" y2="31" stroke="rgba(165, 180, 252, 0.5)" stroke-width="1"/>
             </svg>
+
+            @if (showDailyRoute && routeStopLabels[building.id] && !isConstructorMode) {
+              <span class="marker-route-order" title="Порядок у маршруті дня">
+                {{ routeStopLabels[building.id] }}
+              </span>
+            }
 
             @if ((workloadMap[building.id]?.count || 0) > 0 && !isConstructorMode) {
               <span
@@ -207,25 +283,33 @@
       @if (!isEditing) {
         <!-- Режим перегляду за макетом Figma з динамічним перемикачем дат -->
         <div class="sheet-header">
-          <div class="sheet-title-group">
-            <h2 class="building-title">{{ selectedBuilding.name }}</h2>
+          <div class="sheet-title-col">
+            <div class="sheet-title-group">
+              <h2 class="building-title">{{ selectedBuilding.name }}</h2>
 
-            <!-- Контрол вибору дати: < 03.10.2026 > -->
-            <div class="card-date-navigator">
-              <button class="date-arrow-mini" (click)="prevCardDay()" aria-label="Попередній день">
-                <ion-icon name="chevron-back-outline"></ion-icon>
-              </button>
-              <span
-                class="building-date clickable-date"
-                (click)="openCardDatePicker()"
-                title="Натисніть для вибору дати в календарі"
-              >
-                {{ toDisplay(currentCardIsoDate) }}
-              </span>
-              <button class="date-arrow-mini" (click)="nextCardDay()" aria-label="Наступний день">
-                <ion-icon name="chevron-forward-outline"></ion-icon>
-              </button>
+              <!-- Контрол вибору дати: < 03.10.2026 > -->
+              <div class="card-date-navigator">
+                <button class="date-arrow-mini" (click)="prevCardDay()" aria-label="Попередній день">
+                  <ion-icon name="chevron-back-outline"></ion-icon>
+                </button>
+                <span
+                  class="building-date clickable-date"
+                  (click)="openCardDatePicker()"
+                  title="Натисніть для вибору дати в календарі"
+                >
+                  {{ toDisplay(currentCardIsoDate) }}
+                </span>
+                <button class="date-arrow-mini" (click)="nextCardDay()" aria-label="Наступний день">
+                  <ion-icon name="chevron-forward-outline"></ion-icon>
+                </button>
+              </div>
             </div>
+            @if (selectedBuilding.address) {
+              <p class="building-address-subtitle">
+                <ion-icon name="location-outline"></ion-icon>
+                <span>{{ selectedBuilding.address }}</span>
+              </p>
+            }
           </div>
 
           <button class="close-sheet-btn" (click)="closeBottomSheet()" aria-label="Закрити картку">
@@ -239,6 +323,9 @@
             <div class="card-header">
               <ion-icon name="time-outline" class="card-icon"></ion-icon>
               <span class="card-title">Графік роботи</span>
+              @if (currentSchedule?.isDefault) {
+                <span class="default-schedule-badge">Стандартний графік</span>
+              }
             </div>
             <p class="card-desc" [class.no-data]="!currentSchedule">
               @if (currentSchedule) {
@@ -276,13 +363,33 @@
                   <div class="sheet-event-row">
                     <span class="sheet-event-time">{{ evt.startTime }}{{ evt.endTime ? ' - ' + evt.endTime : '' }}</span>
                     <span class="sheet-event-title">{{ evt.description }}</span>
+                    <div class="sheet-event-actions">
+                      <button
+                        type="button"
+                        class="event-icon-btn"
+                        (click)="editBuildingEvent(evt)"
+                        aria-label="Редагувати подію"
+                        title="Редагувати подію"
+                      >
+                        <ion-icon name="create-outline"></ion-icon>
+                      </button>
+                      <button
+                        type="button"
+                        class="event-icon-btn danger"
+                        (click)="confirmDeleteBuildingEvent(evt)"
+                        aria-label="Видалити подію"
+                        title="Видалити подію"
+                      >
+                        <ion-icon name="trash-outline"></ion-icon>
+                      </button>
+                    </div>
                   </div>
                 }
               </div>
             </div>
           }
 
-          <!-- Компактна форма додавання події на цю дату -->
+          <!-- Компактна форма додавання або редагування події на цю дату -->
           @if (!isAddingEvent) {
             <button type="button" class="add-event-action-btn" (click)="openAddEventForm()">
               <ion-icon name="add-circle-outline" class="add-event-icon"></ion-icon>
@@ -291,7 +398,9 @@
           } @else {
             <div class="inline-event-form">
               <div class="inline-form-header">
-                <span class="inline-form-title">Нова подія на {{ toDisplay(currentCardIsoDate) }}</span>
+                <span class="inline-form-title">
+                  {{ editingEventId ? 'Редагування події (' + toDisplay(currentCardIsoDate) + ')' : 'Нова подія на ' + toDisplay(currentCardIsoDate) }}
+                </span>
                 <button type="button" class="inline-close-btn" (click)="cancelAddEventForm()" aria-label="Закрити форму події">
                   <ion-icon name="close"></ion-icon>
                 </button>
@@ -364,7 +473,7 @@
                     </button>
                     <button type="button" class="action-btn save-btn" (click)="saveBuildingEvent(false)">
                       <ion-icon name="checkmark-outline" class="save-icon"></ion-icon>
-                      <span>Створити подію</span>
+                      <span>{{ editingEventId ? 'Зберегти зміни' : 'Створити подію' }}</span>
                     </button>
                   </div>
                 }
@@ -399,6 +508,20 @@
                 type="text"
                 [(ngModel)]="editName"
                 placeholder="Наприклад: Буд 1"
+                class="form-input"
+              />
+            </div>
+          </div>
+
+          <!-- Поле 1.5: Адреса об'єкта -->
+          <div class="edit-field">
+            <label class="field-label">Адреса</label>
+            <div class="input-wrapper">
+              <ion-icon name="location-outline" class="input-icon"></ion-icon>
+              <input
+                type="text"
+                [(ngModel)]="editAddress"
+                placeholder="Наприклад: вул. Центральна, 1"
                 class="form-input"
               />
             </div>
@@ -474,6 +597,7 @@
       <ion-datetime
         presentation="date"
         [value]="currentMapIsoDate"
+        [highlightedDates]="mapHighlightedDates"
         (ionChange)="onMapDateChange($event)"
         [showDefaultButtons]="true"
         doneText="Обрати"
@@ -488,6 +612,7 @@
       <ion-datetime
         presentation="date"
         [value]="currentCardIsoDate"
+        [highlightedDates]="cardHighlightedDates"
         (ionChange)="onCardDateChange($event)"
         [showDefaultButtons]="true"
         doneText="Обрати"
@@ -502,6 +627,7 @@
       <ion-datetime
         presentation="date"
         [value]="editIsoDate"
+        [highlightedDates]="cardHighlightedDates"
         (ionChange)="onEditDateChange($event)"
         [showDefaultButtons]="true"
         doneText="Обрати"
@@ -542,7 +668,21 @@
                 type="text"
                 [(ngModel)]="createName"
                 (ngModelChange)="createValidationError = ''"
-                placeholder="Наприклад: Буд 4"
+                placeholder="Наприклад: Буд 6"
+                class="form-input"
+              />
+            </div>
+          </div>
+
+          <div class="edit-field">
+            <label class="field-label" for="create-building-address">Адреса</label>
+            <div class="input-wrapper">
+              <ion-icon name="location-outline" class="input-icon"></ion-icon>
+              <input
+                id="create-building-address"
+                type="text"
+                [(ngModel)]="createAddress"
+                placeholder="Наприклад: вул. Центральна, 10"
                 class="form-input"
               />
             </div>

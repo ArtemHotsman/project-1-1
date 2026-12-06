@@ -11,6 +11,13 @@ export interface NotificationSyncResult {
   permissionGranted: boolean;
 }
 
+export type PermissionStatusValue = 'granted' | 'denied' | 'prompt' | 'unavailable';
+
+export interface PlatformPermissionsStatus {
+  camera: PermissionStatusValue;
+  notifications: PermissionStatusValue;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -19,6 +26,109 @@ export class NativePlatformService {
 
   isNative(): boolean {
     return Capacitor.isNativePlatform();
+  }
+
+  /**
+   * Повертає поточний статус дозволів для камери та сповіщень (нативний або веб-fallback).
+   */
+  async getPermissionsStatus(): Promise<PlatformPermissionsStatus> {
+    if (this.isNative()) {
+      const [cameraStatus, notifStatus] = await Promise.all([
+        this.checkNativeCameraPermission(),
+        this.checkNativeNotificationPermission()
+      ]);
+      return {
+        camera: cameraStatus,
+        notifications: notifStatus
+      };
+    }
+
+    const notifications = this.checkWebNotificationPermission();
+    const camera = await this.checkWebCameraPermission();
+    return { camera, notifications };
+  }
+
+  /**
+   * Запитує дозвіл на сповіщення та повертає оновлений статус.
+   */
+  async requestNotificationPermission(): Promise<PermissionStatusValue> {
+    if (this.isNative()) {
+      try {
+        const perm = await LocalNotifications.requestPermissions();
+        return this.mapCapacitorPermission(perm.display);
+      } catch {
+        return 'denied';
+      }
+    }
+
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      try {
+        const result = await Notification.requestPermission();
+        return this.mapWebNotificationPermission(result);
+      } catch {
+        return 'denied';
+      }
+    }
+
+    return 'unavailable';
+  }
+
+  private async checkNativeCameraPermission(): Promise<PermissionStatusValue> {
+    try {
+      const perm = await Camera.checkPermissions();
+      if (perm.camera === 'granted' || perm.photos === 'granted') {
+        return 'granted';
+      }
+      if (perm.camera === 'denied' && perm.photos === 'denied') {
+        return 'denied';
+      }
+      return 'prompt';
+    } catch {
+      return 'unavailable';
+    }
+  }
+
+  private async checkNativeNotificationPermission(): Promise<PermissionStatusValue> {
+    try {
+      const perm = await LocalNotifications.checkPermissions();
+      return this.mapCapacitorPermission(perm.display);
+    } catch {
+      return 'unavailable';
+    }
+  }
+
+  private mapCapacitorPermission(state?: string): PermissionStatusValue {
+    if (state === 'granted') return 'granted';
+    if (state === 'denied') return 'denied';
+    if (state === 'prompt' || state === 'prompt-with-rationale') return 'prompt';
+    return 'unavailable';
+  }
+
+  private checkWebNotificationPermission(): PermissionStatusValue {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      return 'unavailable';
+    }
+    return this.mapWebNotificationPermission(Notification.permission);
+  }
+
+  private mapWebNotificationPermission(state: NotificationPermission): PermissionStatusValue {
+    if (state === 'granted') return 'granted';
+    if (state === 'denied') return 'denied';
+    return 'prompt';
+  }
+
+  private async checkWebCameraPermission(): Promise<PermissionStatusValue> {
+    if (typeof navigator === 'undefined' || !navigator.permissions?.query) {
+      return 'prompt';
+    }
+    try {
+      const status = await navigator.permissions.query({ name: 'camera' as PermissionName });
+      if (status.state === 'granted') return 'granted';
+      if (status.state === 'denied') return 'denied';
+      return 'prompt';
+    } catch {
+      return 'prompt';
+    }
   }
 
   /**

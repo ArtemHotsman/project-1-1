@@ -1,9 +1,13 @@
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
-import { ToastController } from '@ionic/angular';
+import { AlertController, ToastController } from '@ionic/angular';
 import { Subscription } from 'rxjs';
 import { AppThemeMode, UserProfile, computeUserInitials } from '../../models/planner.models';
 import { MockPlannerService } from '../../services/mock-planner.service';
-import { NativePlatformService } from '../../services/native-platform.service';
+import {
+  NativePlatformService,
+  PermissionStatusValue,
+  PlatformPermissionsStatus
+} from '../../services/native-platform.service';
 
 interface SettingItem {
   id: string;
@@ -23,6 +27,7 @@ export class ProfilePage implements OnInit, OnDestroy {
 
   private plannerService = inject(MockPlannerService);
   private nativePlatform = inject(NativePlatformService);
+  private alertCtrl = inject(AlertController);
   private toastCtrl = inject(ToastController);
   private subscriptions = new Subscription();
 
@@ -35,6 +40,22 @@ export class ProfilePage implements OnInit, OnDestroy {
 
   currentTheme: AppThemeMode = 'dark';
   notificationsEnabled = false;
+  isSignedIn = true;
+
+  // Стан локального входу після виходу з акаунта
+  loginName = '';
+  loginEmail = '';
+  loginValidationError = '';
+
+  // Стан модальних вікон «Конфіденційність та дані» і «Допомога та підтримка»
+  isPrivacyModalOpen = false;
+  isHelpModalOpen = false;
+  isLoadingPermissions = false;
+  permissionsStatus: PlatformPermissionsStatus = {
+    camera: 'prompt',
+    notifications: 'prompt'
+  };
+  dataStats = { buildingsCount: 0, customEventsCount: 0 };
 
   isEditModalOpen = false;
   editName = '';
@@ -69,6 +90,12 @@ export class ProfilePage implements OnInit, OnDestroy {
       this.plannerService.getAppSettings().subscribe(settings => {
         this.currentTheme = settings.theme;
         this.notificationsEnabled = settings.notificationsEnabled;
+      })
+    );
+
+    this.subscriptions.add(
+      this.plannerService.getAuthSignedIn().subscribe(signedIn => {
+        this.isSignedIn = signedIn;
       })
     );
   }
@@ -255,11 +282,152 @@ export class ProfilePage implements OnInit, OnDestroy {
       await this.onNotificationsToggleChange(!this.notificationsEnabled);
       return;
     }
+    if (item.id === 'privacy') {
+      await this.openPrivacyModal();
+      return;
+    }
+    if (item.id === 'help') {
+      this.openHelpModal();
+      return;
+    }
     await this.showFeatureToast(item.title);
   }
 
+  async openPrivacyModal() {
+    this.dataStats = this.plannerService.getDataStatsSnapshot();
+    this.isPrivacyModalOpen = true;
+    await this.refreshPermissionsStatus();
+  }
+
+  closePrivacyModal() {
+    this.isPrivacyModalOpen = false;
+  }
+
+  async refreshPermissionsStatus() {
+    this.isLoadingPermissions = true;
+    try {
+      this.permissionsStatus = await this.nativePlatform.getPermissionsStatus();
+    } finally {
+      this.isLoadingPermissions = false;
+    }
+  }
+
+  async requestNotificationsAccess() {
+    const result = await this.nativePlatform.requestNotificationPermission();
+    await this.refreshPermissionsStatus();
+    if (result === 'granted') {
+      await this.presentToast('Дозвіл на сповіщення надано');
+    } else if (result === 'denied') {
+      await this.presentToast('Доступ до сповіщень заблоковано в браузері/системі');
+    } else {
+      await this.presentToast('Сповіщення недоступні в поточному середовищі');
+    }
+  }
+
+  permissionLabel(status: PermissionStatusValue): string {
+    switch (status) {
+      case 'granted':
+        return 'Дозволено';
+      case 'denied':
+        return 'Заборонено';
+      case 'prompt':
+        return 'За запитом';
+      default:
+        return 'Недоступно';
+    }
+  }
+
+  async confirmResetDefaultData() {
+    const alert = await this.alertCtrl.create({
+      header: 'Скинути дані до початкових?',
+      message: 'Усі створені вами об’єкти та події буде замінено початковим тестовим набором (Буд 1–Буд 5).',
+      cssClass: 'dark-alert',
+      buttons: [
+        { text: 'Скасувати', role: 'cancel' },
+        {
+          text: 'Скинути',
+          role: 'destructive',
+          cssClass: 'alert-btn-danger',
+          handler: () => {
+            this.plannerService.resetToDefaultData().subscribe(async () => {
+              this.dataStats = this.plannerService.getDataStatsSnapshot();
+              if (this.notificationsEnabled) {
+                await this.nativePlatform.syncEventReminders(
+                  this.plannerService.getAllEventsSnapshot(),
+                  true
+                );
+              }
+              void this.nativePlatform.impactMedium();
+              await this.presentToast('Дані скинуто до початкових');
+            });
+          }
+        }
+      ]
+    });
+    await alert.present();
+  }
+
+  openHelpModal() {
+    this.isHelpModalOpen = true;
+  }
+
+  closeHelpModal() {
+    this.isHelpModalOpen = false;
+  }
+
   async onLogoutClick() {
-    await this.showFeatureToast('Вихід з акаунта');
+    const alert = await this.alertCtrl.create({
+      header: 'Вийти з акаунта?',
+      message: 'Поточну локальну сесію буде завершено. Збережені об’єкти та розклад залишаться на пристрої.',
+      cssClass: 'dark-alert',
+      buttons: [
+        { text: 'Скасувати', role: 'cancel' },
+        {
+          text: 'Вийти',
+          role: 'destructive',
+          cssClass: 'alert-btn-danger',
+          handler: () => {
+            this.plannerService.signOutLocal().subscribe(async () => {
+              this.loginName = '';
+              this.loginEmail = '';
+              this.loginValidationError = '';
+              void this.nativePlatform.impactLight();
+              await this.presentToast('Ви вийшли з локального профілю');
+            });
+          }
+        }
+      ]
+    });
+    await alert.present();
+  }
+
+  signInWithForm() {
+    const cleanName = this.loginName.trim();
+    const cleanEmail = this.loginEmail.trim();
+
+    if (!cleanName) {
+      this.loginValidationError = 'Введіть ім’я та прізвище';
+      return;
+    }
+
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      this.loginValidationError = 'Введіть коректний email';
+      return;
+    }
+
+    this.plannerService.signInLocal(cleanName, cleanEmail).subscribe(async () => {
+      this.loginValidationError = '';
+      void this.nativePlatform.impactMedium();
+      await this.presentToast('Вхід у локальний профіль виконано');
+    });
+  }
+
+  signInDemoProfile() {
+    this.plannerService.signInWithDefaultProfile().subscribe(async () => {
+      this.loginValidationError = '';
+      void this.nativePlatform.impactMedium();
+      await this.presentToast('Увійшли під демо-профілем');
+    });
   }
 
   async showFeatureToast(featureName: string = 'Функція') {

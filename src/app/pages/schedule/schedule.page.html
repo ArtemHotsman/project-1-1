@@ -20,6 +20,16 @@
       <button class="nav-arrow-btn" (click)="nextDay()" aria-label="Наступний день">
         <ion-icon name="chevron-forward-outline"></ion-icon>
       </button>
+      @if (currentIsoDate !== todayIsoDate) {
+        <button
+          type="button"
+          class="today-pill-btn"
+          (click)="selectToday()"
+          title="Перейти до сьогоднішньої дати"
+        >
+          Сьогодні
+        </button>
+      }
     </div>
 
     <!-- Рядок метаданих: лічильник подій та сортування за часом -->
@@ -61,6 +71,26 @@
                 <span class="event-building">{{ item.buildingName }}</span>
                 <span class="event-desc">{{ item.description }}</span>
               </div>
+              <div class="event-actions" (click)="$event.stopPropagation()">
+                <button
+                  type="button"
+                  class="event-action-btn"
+                  (click)="openEditEventModal(item, $event)"
+                  aria-label="Редагувати подію"
+                  title="Редагувати"
+                >
+                  <ion-icon name="create-outline"></ion-icon>
+                </button>
+                <button
+                  type="button"
+                  class="event-action-btn danger"
+                  (click)="confirmDeleteEvent(item, $event)"
+                  aria-label="Видалити подію"
+                  title="Видалити"
+                >
+                  <ion-icon name="trash-outline"></ion-icon>
+                </button>
+              </div>
               <ion-icon name="locate-outline" class="event-map-icon"></ion-icon>
             </div>
             @if (!last) {
@@ -95,11 +125,123 @@
       <ion-datetime
         presentation="date"
         [value]="currentIsoDate"
+        [highlightedDates]="calendarHighlightedDates"
         (ionChange)="onDateChange($event)"
         [showDefaultButtons]="true"
         doneText="Обрати"
         cancelText="Скасувати"
       ></ion-datetime>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Модальне вікно редагування події або графіка -->
+  <ion-modal
+    [isOpen]="isEditEventModalOpen"
+    (didDismiss)="closeEditEventModal()"
+    [breakpoints]="[0, 0.65, 0.88]"
+    [initialBreakpoint]="0.65"
+    class="schedule-edit-modal"
+  >
+    <ng-template>
+      @if (editingEvent) {
+        <div class="create-modal-container">
+          <div class="modal-header">
+            <h2 class="modal-title">
+              {{ editingEvent.source === 'schedule' ? 'Редагувати графік' : 'Редагувати подію' }}
+            </h2>
+            <button
+              type="button"
+              class="close-modal-btn"
+              (click)="closeEditEventModal()"
+              aria-label="Закрити вікно редагування"
+            >
+              <ion-icon name="close"></ion-icon>
+            </button>
+          </div>
+
+          <div class="edit-modal-subtitle">
+            <span class="subtitle-building">{{ editingEvent.buildingName }}</span>
+            <span class="subtitle-date">{{ toDisplay(editingEvent.date) }}</span>
+          </div>
+
+          <div class="edit-form">
+            <div class="edit-field">
+              <label class="field-label">Час</label>
+              <div class="time-inputs-row">
+                <div class="time-field-wrapper">
+                  <span class="sub-label">Початок:</span>
+                  <input
+                    type="time"
+                    [(ngModel)]="editEventStartTime"
+                    (ngModelChange)="onEditEventFieldChange()"
+                    class="form-input time-input"
+                  />
+                </div>
+                <span class="time-separator">—</span>
+                <div class="time-field-wrapper">
+                  <span class="sub-label">Кінець:</span>
+                  <input
+                    type="time"
+                    [(ngModel)]="editEventEndTime"
+                    (ngModelChange)="onEditEventFieldChange()"
+                    class="form-input time-input"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="edit-field">
+              <label class="field-label" for="schedule-edit-desc">
+                {{ editingEvent.source === 'schedule' ? 'Нотатки графіка' : 'Назва або опис події' }}
+              </label>
+              <div class="textarea-wrapper">
+                <textarea
+                  id="schedule-edit-desc"
+                  [(ngModel)]="editEventDescription"
+                  (ngModelChange)="onEditEventFieldChange()"
+                  placeholder="Введіть опис..."
+                  rows="3"
+                  class="form-textarea"
+                ></textarea>
+              </div>
+            </div>
+
+            @if (editEventValidationError) {
+              <p class="validation-error">{{ editEventValidationError }}</p>
+            }
+
+            @if (editEventConflict) {
+              <div class="conflict-warning-box" role="alert">
+                <div class="conflict-header">
+                  <ion-icon name="warning-outline"></ion-icon>
+                  <span>Виявлено перетин часу</span>
+                </div>
+                <p class="conflict-message">
+                  На інтервал <strong>{{ editEventConflict.startTime || editEventConflict.time }}–{{ editEventConflict.endTime || '' }}</strong> уже заплановано «{{ editEventConflict.description }}» у будинку <strong>{{ editEventConflict.buildingName }}</strong>.
+                </p>
+                <div class="conflict-actions">
+                  <button type="button" class="conflict-btn change-btn" (click)="resolveEditEventConflict()">
+                    Змінити час
+                  </button>
+                  <button type="button" class="conflict-btn force-btn" (click)="saveEditedEvent(true)">
+                    Зберегти все одно
+                  </button>
+                </div>
+              </div>
+            } @else {
+              <div class="edit-actions-row">
+                <button type="button" class="action-btn cancel-btn" (click)="closeEditEventModal()">
+                  <span>Скасувати</span>
+                </button>
+                <button type="button" class="action-btn save-btn" (click)="saveEditedEvent(false)">
+                  <ion-icon name="checkmark-outline" class="save-icon"></ion-icon>
+                  <span>Зберегти</span>
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+      }
     </ng-template>
   </ion-modal>
 </ion-content>

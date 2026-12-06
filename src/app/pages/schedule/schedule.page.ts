@@ -1,8 +1,14 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { ActionSheetController, ToastController, ViewWillEnter } from '@ionic/angular';
-import { Subscription } from 'rxjs';
-import { ScheduleEvent, shiftIsoDate, toDisplayDate } from '../../models/planner.models';
+import { ActionSheetController, AlertController, ToastController, ViewWillEnter } from '@ionic/angular';
+import { Subscription, take } from 'rxjs';
+import {
+  ScheduleEvent,
+  getTodayIsoDate,
+  parseTimeToMinutes,
+  shiftIsoDate,
+  toDisplayDate
+} from '../../models/planner.models';
 import { MockPlannerService } from '../../services/mock-planner.service';
 import { NativePlatformService } from '../../services/native-platform.service';
 
@@ -18,15 +24,27 @@ export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
   private nativePlatform = inject(NativePlatformService);
   private router = inject(Router);
   private actionSheetCtrl = inject(ActionSheetController);
+  private alertCtrl = inject(AlertController);
   private toastCtrl = inject(ToastController);
   private eventsSub?: Subscription;
 
   // Поточна дата у форматі ISO (YYYY-MM-DD), за замовчуванням 2026-11-01 (як на макеті Figma)
   currentIsoDate = '2026-11-01';
+  todayIsoDate = getTodayIsoDate();
   events: ScheduleEvent[] = [];
   sortAsc = true;
   selectedBuildingFilter = 'all';
   isDatePickerOpen = false;
+  calendarHighlightedDates: Array<{ date: string; textColor: string; backgroundColor: string }> = [];
+
+  // Стан модального вікна редагування події/графіка
+  isEditEventModalOpen = false;
+  editingEvent: ScheduleEvent | null = null;
+  editEventStartTime = '09:00';
+  editEventEndTime = '10:00';
+  editEventDescription = '';
+  editEventValidationError = '';
+  editEventConflict: ScheduleEvent | null = null;
 
   // Експорт утиліти для використання в шаблоні
   toDisplay = toDisplayDate;
@@ -44,6 +62,7 @@ export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
 
   // Щоразу при переході на вкладку розкладу автоматично освіжаємо список подій
   ionViewWillEnter() {
+    this.todayIsoDate = getTodayIsoDate();
     this.loadEvents();
   }
 
@@ -53,6 +72,23 @@ export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
       .subscribe(data => {
         this.events = data;
       });
+    this.refreshHighlightedDates();
+  }
+
+  private refreshHighlightedDates() {
+    const dates = this.plannerService.getDatesWithEvents(this.selectedBuildingFilter);
+    this.calendarHighlightedDates = dates.map(date => ({
+      date,
+      textColor: 'var(--app-primary-text, #F4F4F5)',
+      backgroundColor: 'rgba(99, 102, 241, 0.24)'
+    }));
+  }
+
+  selectToday() {
+    this.todayIsoDate = getTodayIsoDate();
+    this.currentIsoDate = this.todayIsoDate;
+    void this.nativePlatform.impactLight();
+    this.loadEvents();
   }
 
   // Перехід із рядка події на карту з центруванням і підсвіткою будинку
@@ -60,6 +96,152 @@ export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
     void this.nativePlatform.impactLight();
     this.plannerService.requestMapFocus(item.buildingId, item.buildingName, item.date);
     void this.router.navigate(['/tabs/home']);
+  }
+
+  // Редагування події або графіка роботи зі списку розкладу
+  openEditEventModal(item: ScheduleEvent, event: Event) {
+    event.stopPropagation();
+    this.editingEvent = { ...item };
+    this.editEventStartTime = item.startTime || item.time || '09:00';
+    this.editEventEndTime = item.endTime || '10:00';
+    this.editEventDescription = item.description === '...' ? '' : (item.description || '');
+    this.editEventValidationError = '';
+    this.editEventConflict = null;
+    this.isEditEventModalOpen = true;
+    void this.nativePlatform.impactLight();
+  }
+
+  closeEditEventModal() {
+    this.isEditEventModalOpen = false;
+    this.editingEvent = null;
+    this.editEventValidationError = '';
+    this.editEventConflict = null;
+  }
+
+  onEditEventFieldChange() {
+    this.editEventValidationError = '';
+    this.editEventConflict = null;
+  }
+
+  resolveEditEventConflict() {
+    this.editEventConflict = null;
+  }
+
+  saveEditedEvent(forceSave: boolean = false) {
+    if (!this.editingEvent) return;
+
+    const cleanDescription = this.editEventDescription.trim();
+    if (!cleanDescription) {
+      this.editEventValidationError = 'Введіть опис або нотатку';
+      return;
+    }
+
+    const startMin = parseTimeToMinutes(this.editEventStartTime);
+    const endMin = parseTimeToMinutes(this.editEventEndTime);
+    if (startMin === null || endMin === null || endMin <= startMin) {
+      this.editEventValidationError = 'Час завершення має бути пізнішим за час початку';
+      return;
+    }
+
+    if (!forceSave) {
+      const conflict = this.plannerService.findConflictingEvent(
+        this.editingEvent.date,
+        this.editEventStartTime,
+        this.editEventEndTime,
+        this.editingEvent.buildingId,
+        this.editingEvent.id
+      );
+
+      if (conflict) {
+        this.editEventConflict = conflict;
+        void this.nativePlatform.impactLight();
+        return;
+      }
+    }
+
+    const target = this.editingEvent;
+    if (target.source === 'schedule' && target.buildingId) {
+      this.plannerService.getBuildingById(target.buildingId).pipe(take(1)).subscribe(building => {
+        if (!building) return;
+        this.plannerService
+          .updateBuilding(
+            building.id,
+            building.name,
+            target.date,
+            this.editEventStartTime,
+            this.editEventEndTime,
+            cleanDescription
+          )
+          .subscribe(() => {
+            this.closeEditEventModal();
+            this.loadEvents();
+            void this.nativePlatform.impactMedium();
+            this.syncRemindersIfEnabled();
+            void this.presentToast('Графік оновлено');
+          });
+      });
+      return;
+    }
+
+    this.plannerService
+      .updateBuildingEvent(
+        target.id,
+        this.editEventStartTime,
+        this.editEventEndTime,
+        cleanDescription
+      )
+      .subscribe(updated => {
+        if (!updated) return;
+        this.closeEditEventModal();
+        this.loadEvents();
+        void this.nativePlatform.impactMedium();
+        this.syncRemindersIfEnabled();
+        void this.presentToast('Подію оновлено');
+      });
+  }
+
+  async confirmDeleteEvent(item: ScheduleEvent, event: Event) {
+    event.stopPropagation();
+    const isScheduleEntry = item.source === 'schedule';
+
+    const alert = await this.alertCtrl.create({
+      header: isScheduleEntry ? 'Видалити графік на дату?' : 'Видалити подію?',
+      message: isScheduleEntry
+        ? `Запис графіка роботи для «${item.buildingName}» на ${toDisplayDate(item.date)} буде видалено.`
+        : `Подію «${item.description}» (${item.startTime || item.time}) буде видалено з розкладу.`,
+      cssClass: 'dark-alert',
+      buttons: [
+        { text: 'Скасувати', role: 'cancel' },
+        {
+          text: 'Видалити',
+          role: 'destructive',
+          cssClass: 'alert-btn-danger',
+          handler: () => {
+            const delete$ = isScheduleEntry && item.buildingId
+              ? this.plannerService.deleteBuildingSchedule(item.buildingId, item.date)
+              : this.plannerService.deleteBuildingEvent(item.id);
+
+            delete$.subscribe(deleted => {
+              if (!deleted) return;
+              this.loadEvents();
+              void this.nativePlatform.impactMedium();
+              this.syncRemindersIfEnabled();
+              void this.presentToast(isScheduleEntry ? 'Графік на дату видалено' : 'Подію видалено');
+            });
+          }
+        }
+      ]
+    });
+    await alert.present();
+  }
+
+  private syncRemindersIfEnabled() {
+    if (this.plannerService.getAppSettingsSnapshot().notificationsEnabled) {
+      void this.nativePlatform.syncEventReminders(
+        this.plannerService.getAllEventsSnapshot(),
+        true
+      );
+    }
   }
 
   // Необмежене перемикання дат: перехід на попередній день (-1 день)
@@ -94,7 +276,7 @@ export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
   }
 
   async openBuildingPicker() {
-    this.plannerService.getBuildings().subscribe(async buildings => {
+    this.plannerService.getBuildings().pipe(take(1)).subscribe(async buildings => {
       const buildingButtons = buildings.map(b => ({
         text: b.name,
         handler: () => {
@@ -102,19 +284,6 @@ export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
           this.loadEvents();
         }
       }));
-
-      // Також додаємо Буд 4 і Буд 5, якщо вони є у статичних записах
-      ['Буд 4', 'Буд 5'].forEach(name => {
-        if (!buildings.some(b => b.name === name)) {
-          buildingButtons.push({
-            text: name,
-            handler: () => {
-              this.selectedBuildingFilter = name;
-              this.loadEvents();
-            }
-          });
-        }
-      });
 
       const actionSheet = await this.actionSheetCtrl.create({
         header: 'Вибір будинку для розкладу',
@@ -139,9 +308,13 @@ export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
   }
 
   async showFeatureToast(featureName: string = 'Функція') {
+    await this.presentToast(`${featureName} знаходиться в розробці`);
+  }
+
+  private async presentToast(message: string) {
     const toast = await this.toastCtrl.create({
-      message: `${featureName} знаходиться в розробці`,
-      duration: 2000,
+      message,
+      duration: 2200,
       position: 'top',
       cssClass: 'custom-toast'
     });

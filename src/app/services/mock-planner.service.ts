@@ -12,6 +12,7 @@ import {
   computeUserInitials,
   doTimeIntervalsOverlap,
   getCurrentTimeHHMM,
+  getTodayIsoDate,
   isTimeWithinInterval,
   toIsoDate
 } from '../models/planner.models';
@@ -104,37 +105,55 @@ export class MockPlannerService {
         endTime: '20:00',
         notes: 'Щоденно: 08:00 - 20:00.'
       }
-    }
-  ];
-
-  // MOCK DATA: Додаткові статичні події для макета Figma (Буд 4, Буд 5 на 01.11.2026)
-  private standaloneEvents: ScheduleEvent[] = [
-    {
-      id: 'evt-4',
-      time: '14:00',
-      buildingName: 'Буд 4',
-      date: '2026-11-01',
-      description: '...',
-      buildingId: 'bud-4',
-      startTime: '14:00',
-      endTime: '17:00'
     },
     {
-      id: 'evt-5',
-      time: '16:30',
-      buildingName: 'Буд 5',
-      date: '2026-11-01',
-      description: '...',
-      buildingId: 'bud-5',
-      startTime: '16:30',
-      endTime: '18:30'
+      id: 'bud-4',
+      name: 'Буд 4',
+      address: 'вул. Київська, 42',
+      x: 68,
+      y: 26,
+      schedules: {
+        '2026-11-01': {
+          date: '2026-11-01',
+          startTime: '14:00',
+          endTime: '17:00',
+          notes: 'Планова перевірка об\'єкта.'
+        }
+      },
+      defaultSchedule: {
+        startTime: '09:00',
+        endTime: '18:00',
+        notes: 'Стандартний графік роботи.'
+      }
+    },
+    {
+      id: 'bud-5',
+      name: 'Буд 5',
+      address: 'просп. Незалежності, 10',
+      x: 54,
+      y: 76,
+      schedules: {
+        '2026-11-01': {
+          date: '2026-11-01',
+          startTime: '16:30',
+          endTime: '18:30',
+          notes: 'Розвантаження обладнання.'
+        }
+      },
+      defaultSchedule: {
+        startTime: '09:00',
+        endTime: '18:00',
+        notes: 'Стандартний графік роботи.'
+      }
     }
   ];
 
   private readonly buildingsStorageKey = 'planner_buildings';
+  private readonly buildingsMigrationKey = 'planner_buildings_migrated_v2';
   private readonly eventsStorageKey = 'planner_events';
   private readonly profileStorageKey = 'planner_user_profile';
   private readonly settingsStorageKey = 'planner_app_settings';
+  private readonly authStorageKey = 'planner_auth_signed_in';
 
   // MOCK DATA: Профіль користувача за замовчуванням
   private readonly defaultUserProfile: UserProfile = {
@@ -146,7 +165,8 @@ export class MockPlannerService {
   // MOCK DATA: Налаштування застосунку за замовчуванням
   private readonly defaultAppSettings: AppSettings = {
     theme: 'dark',
-    notificationsEnabled: false
+    notificationsEnabled: false,
+    showDailyRoute: true
   };
 
   private buildings: Building[] = this.loadStoredBuildings();
@@ -155,6 +175,7 @@ export class MockPlannerService {
   private eventsChanged$ = new BehaviorSubject<void>(undefined);
   private userProfile$ = new BehaviorSubject<UserProfile>(this.loadStoredProfile());
   private appSettings$ = new BehaviorSubject<AppSettings>(this.loadStoredSettings());
+  private authSignedIn$ = new BehaviorSubject<boolean>(this.loadStoredAuthState());
   private mapFocusRequest$ = new Subject<MapFocusRequest>();
 
   // Отримання списку будинків
@@ -168,23 +189,38 @@ export class MockPlannerService {
     return of(building ? JSON.parse(JSON.stringify(building)) : undefined);
   }
 
-  // Отримання розкладу для будинку на конкретну ISO-дату
+  // Отримання розкладу для будинку на конкретну ISO-дату (із fallback на defaultSchedule)
   getBuildingSchedule(buildingId: string, isoDate: string): Observable<BuildingDateSchedule | null> {
     const building = this.buildings.find(b => b.id === buildingId);
     if (!building) return of(null);
 
-    const schedule = building.schedules[isoDate] || null;
-    return of(schedule ? { ...schedule } : null);
+    const schedule = building.schedules[isoDate];
+    if (schedule) {
+      return of({ ...schedule, isDefault: false });
+    }
+
+    if (building.defaultSchedule) {
+      return of({
+        date: isoDate,
+        startTime: building.defaultSchedule.startTime,
+        endTime: building.defaultSchedule.endTime,
+        notes: building.defaultSchedule.notes,
+        isDefault: true
+      });
+    }
+
+    return of(null);
   }
 
-  // Оновлення будинку (назви) та збереження розкладу на ISO-дату
+  // Оновлення будинку (назви, адреси) та збереження розкладу на ISO-дату
   updateBuilding(
     buildingId: string,
     name: string,
     isoDate: string,
     startTime: string,
     endTime: string,
-    notes: string
+    notes: string,
+    address?: string
   ): Observable<{ building: Building; schedule: BuildingDateSchedule }> {
     const bIndex = this.buildings.findIndex(b => b.id === buildingId);
     if (bIndex === -1) {
@@ -192,6 +228,7 @@ export class MockPlannerService {
     }
 
     const cleanName = name.trim() || this.buildings[bIndex].name;
+    const cleanAddress = address !== undefined ? address.trim() : this.buildings[bIndex].address;
     const cleanDate = isoDate.trim();
     const cleanStart = startTime.trim() || '09:00';
     const cleanEnd = endTime.trim() || '18:00';
@@ -204,10 +241,11 @@ export class MockPlannerService {
       notes: cleanNotes
     };
 
-    // Оновлюємо ім'я та запис у словнику schedules
+    // Оновлюємо ім'я, адресу та запис у словнику schedules
     this.buildings[bIndex] = {
       ...this.buildings[bIndex],
       name: cleanName,
+      address: cleanAddress,
       schedules: {
         ...this.buildings[bIndex].schedules,
         [cleanDate]: newSchedule
@@ -244,9 +282,11 @@ export class MockPlannerService {
     workSchedule: string,
     notes: string,
     isoDate: string = '2026-10-03',
-    customCoords?: { x: number; y: number }
+    customCoords?: { x: number; y: number },
+    address: string = ''
   ): Observable<Building> {
     const cleanName = name.trim() || `Буд ${this.buildings.length + 1}`;
+    const cleanAddress = (address || '').trim();
     const cleanDate = isoDate.trim() || '2026-10-03';
     const { startTime, endTime } = this.parseWorkSchedule(workSchedule);
     const cleanNotes = notes.trim();
@@ -258,7 +298,7 @@ export class MockPlannerService {
     const newBuilding: Building = {
       id: `bud-${Date.now()}`,
       name: cleanName,
-      address: '',
+      address: cleanAddress,
       x: coords.x,
       y: coords.y,
       schedules: {
@@ -283,6 +323,13 @@ export class MockPlannerService {
     return of(JSON.parse(JSON.stringify(newBuilding)));
   }
 
+  // Знімок користувацьких подій конкретного будинку (для Undo видалення в конструкторі)
+  getCustomEventsForBuildingSnapshot(buildingId: string): ScheduleEvent[] {
+    return this.customEvents
+      .filter(evt => evt.buildingId === buildingId)
+      .map(evt => ({ ...evt }));
+  }
+
   // Видалення будинку з карти за ID із збереженням у localStorage
   deleteBuilding(buildingId: string): Observable<boolean> {
     const before = this.buildings.length;
@@ -294,6 +341,30 @@ export class MockPlannerService {
     this.buildings$.next([...this.buildings]);
     this.eventsChanged$.next();
     return of(true);
+  }
+
+  // Відновлення видаленого будинку та його подій (Undo у режимі конструктора)
+  restoreBuilding(building: Building, relatedEvents: ScheduleEvent[] = []): Observable<Building> {
+    const copy: Building = JSON.parse(JSON.stringify(building));
+    if (!this.buildings.some(b => b.id === copy.id)) {
+      this.buildings = [...this.buildings, copy];
+      this.saveBuildingsToStorage();
+    }
+
+    if (relatedEvents.length > 0) {
+      const existingIds = new Set(this.customEvents.map(e => e.id));
+      const toRestore = relatedEvents
+        .filter(e => !existingIds.has(e.id))
+        .map(e => ({ ...e }));
+      if (toRestore.length > 0) {
+        this.customEvents = [...this.customEvents, ...toRestore];
+        this.saveEventsToStorage();
+      }
+    }
+
+    this.buildings$.next([...this.buildings]);
+    this.eventsChanged$.next();
+    return of(JSON.parse(JSON.stringify(copy)));
   }
 
   // Оновлення координат будинку (для режиму конструктора) із збереженням у localStorage
@@ -321,7 +392,7 @@ export class MockPlannerService {
     return this.eventsChanged$.asObservable();
   }
 
-  // Повертає всі події (з графіків будинків, додані користувачем та standaloneEvents)
+  // Повертає всі події (з графіків будинків та додані користувачем)
   getAllEventsSnapshot(): ScheduleEvent[] {
     const allEvents: ScheduleEvent[] = [];
 
@@ -335,7 +406,8 @@ export class MockPlannerService {
           description: schedule.notes || '...',
           buildingId: building.id,
           startTime: schedule.startTime,
-          endTime: schedule.endTime
+          endTime: schedule.endTime,
+          source: 'schedule'
         });
       });
     });
@@ -344,15 +416,9 @@ export class MockPlannerService {
       const building = this.buildings.find(b => b.id === evt.buildingId);
       allEvents.push({
         ...evt,
-        buildingName: building ? building.name : evt.buildingName
+        buildingName: building ? building.name : evt.buildingName,
+        source: 'custom'
       });
-    });
-
-    this.standaloneEvents.forEach(evt => {
-      const evtIso = evt.date.includes('.') ? toIsoDate(evt.date) : evt.date;
-      if (!allEvents.some(r => r.date === evtIso && (r.buildingId === evt.buildingId || r.buildingName === evt.buildingName))) {
-        allEvents.push({ ...evt, date: evtIso });
-      }
     });
 
     return allEvents;
@@ -377,7 +443,8 @@ export class MockPlannerService {
           description: schedule.notes || '...',
           buildingId: building.id,
           startTime: schedule.startTime,
-          endTime: schedule.endTime
+          endTime: schedule.endTime,
+          source: 'schedule'
         });
       }
     });
@@ -388,29 +455,19 @@ export class MockPlannerService {
         const building = this.buildings.find(b => b.id === evt.buildingId);
         resultEvents.push({
           ...evt,
-          buildingName: building ? building.name : evt.buildingName
+          buildingName: building ? building.name : evt.buildingName,
+          source: 'custom'
         });
       }
     });
 
-    // 3. Додаємо окремі події з standaloneEvents (наприклад Буд 4, Буд 5 на 2026-11-01)
-    this.standaloneEvents.forEach(evt => {
-      const evtIso = evt.date.includes('.') ? toIsoDate(evt.date) : evt.date;
-      if (evtIso === isoDate) {
-        // Перевіряємо, чи немає вже події для цього будинку
-        if (!resultEvents.some(r => r.buildingId === evt.buildingId || r.buildingName === evt.buildingName)) {
-          resultEvents.push({ ...evt, date: isoDate });
-        }
-      }
-    });
-
-    // 4. Фільтрація за будинком
+    // 3. Фільтрація за будинком
     let filtered = resultEvents;
     if (buildingNameFilter && buildingNameFilter !== 'all') {
       filtered = filtered.filter(e => e.buildingName.toLowerCase() === buildingNameFilter.toLowerCase());
     }
 
-    // 5. Сортування за часом
+    // 4. Сортування за часом
     filtered.sort((a, b) => {
       const cmp = a.time.localeCompare(b.time);
       return sortAsc ? cmp : -cmp;
@@ -419,10 +476,47 @@ export class MockPlannerService {
     return of(filtered);
   }
 
+  // Повертає відсортований список унікальних ISO-дат, на які є розклад або події
+  getDatesWithEvents(buildingNameFilter?: string, buildingId?: string): string[] {
+    const dates = new Set<string>();
+    const hasNameFilter = Boolean(buildingNameFilter && buildingNameFilter !== 'all');
+
+    this.buildings.forEach(building => {
+      if (buildingId && building.id !== buildingId) {
+        return;
+      }
+      if (hasNameFilter && building.name.toLowerCase() !== buildingNameFilter!.toLowerCase()) {
+        return;
+      }
+      Object.keys(building.schedules || {}).forEach(dateKey => {
+        if (dateKey) {
+          dates.add(dateKey);
+        }
+      });
+    });
+
+    this.customEvents.forEach(evt => {
+      const building = this.buildings.find(b => b.id === evt.buildingId);
+      const resolvedName = building ? building.name : evt.buildingName;
+      if (buildingId && evt.buildingId !== buildingId) {
+        return;
+      }
+      if (hasNameFilter && resolvedName.toLowerCase() !== buildingNameFilter!.toLowerCase()) {
+        return;
+      }
+      if (evt.date) {
+        dates.add(evt.date);
+      }
+    });
+
+    return Array.from(dates).sort();
+  }
+
   // Отримання користувацьких подій конкретного будинку на конкретну дату
   getBuildingEventsForDate(buildingId: string, isoDate: string): ScheduleEvent[] {
     return this.customEvents
       .filter(evt => evt.buildingId === buildingId && evt.date === isoDate)
+      .map(evt => ({ ...evt, source: 'custom' as const }))
       .sort((a, b) => (a.startTime || a.time).localeCompare(b.startTime || b.time));
   }
 
@@ -431,12 +525,16 @@ export class MockPlannerService {
     isoDate: string,
     startTime: string,
     endTime: string,
-    excludeBuildingId?: string
+    excludeBuildingId?: string,
+    excludeEventId?: string
   ): ScheduleEvent | null {
     const cleanDate = isoDate.includes('.') ? toIsoDate(isoDate) : isoDate;
     const sameDayEvents = this.getAllEventsSnapshot().filter(evt => evt.date === cleanDate);
 
     for (const evt of sameDayEvents) {
+      if (excludeEventId && evt.id === excludeEventId) {
+        continue;
+      }
       if (excludeBuildingId && evt.buildingId === excludeBuildingId) {
         continue;
       }
@@ -475,7 +573,8 @@ export class MockPlannerService {
       buildingId: building.id,
       buildingName: building.name,
       date: isoDate,
-      description: cleanTitle
+      description: cleanTitle,
+      source: 'custom'
     };
 
     this.customEvents = [...this.customEvents, newEvent];
@@ -485,9 +584,76 @@ export class MockPlannerService {
     return of({ ...newEvent });
   }
 
+  // Оновлення користувацької події за ID
+  updateBuildingEvent(
+    eventId: string,
+    startTime: string,
+    endTime: string,
+    title: string
+  ): Observable<ScheduleEvent | null> {
+    const idx = this.customEvents.findIndex(evt => evt.id === eventId);
+    if (idx === -1) {
+      return of(null);
+    }
+
+    const cleanStart = startTime.trim() || '09:00';
+    const cleanEnd = endTime.trim() || '10:00';
+    const cleanTitle = title.trim() || 'Запланована подія';
+
+    const updated: ScheduleEvent = {
+      ...this.customEvents[idx],
+      time: cleanStart,
+      startTime: cleanStart,
+      endTime: cleanEnd,
+      description: cleanTitle,
+      source: 'custom'
+    };
+
+    this.customEvents = this.customEvents.map(evt => (evt.id === eventId ? updated : evt));
+    this.saveEventsToStorage();
+    this.eventsChanged$.next();
+
+    return of({ ...updated });
+  }
+
+  // Видалення користувацької події за ID
+  deleteBuildingEvent(eventId: string): Observable<boolean> {
+    const before = this.customEvents.length;
+    this.customEvents = this.customEvents.filter(evt => evt.id !== eventId);
+    if (this.customEvents.length === before) {
+      return of(false);
+    }
+
+    this.saveEventsToStorage();
+    this.eventsChanged$.next();
+    return of(true);
+  }
+
+  // Видалення графіка роботи будинку на конкретну дату
+  deleteBuildingSchedule(buildingId: string, isoDate: string): Observable<boolean> {
+    const bIndex = this.buildings.findIndex(b => b.id === buildingId);
+    if (bIndex === -1 || !this.buildings[bIndex].schedules?.[isoDate]) {
+      return of(false);
+    }
+
+    const nextSchedules = { ...this.buildings[bIndex].schedules };
+    delete nextSchedules[isoDate];
+
+    this.buildings[bIndex] = {
+      ...this.buildings[bIndex],
+      schedules: nextSchedules
+    };
+
+    this.saveBuildingsToStorage();
+    this.buildings$.next([...this.buildings]);
+    this.eventsChanged$.next();
+    return of(true);
+  }
+
   // Розрахунок завантаженості кожного будинку на вибрану дату (кількість подій + чи активна подія зараз)
   getBuildingWorkloadMap(isoDate: string): Record<string, BuildingWorkloadInfo> {
-    const nowHHMM = getCurrentTimeHHMM();
+    const isToday = isoDate === getTodayIsoDate();
+    const nowHHMM = isToday ? getCurrentTimeHHMM() : '';
     const map: Record<string, BuildingWorkloadInfo> = {};
 
     this.buildings.forEach(building => {
@@ -497,7 +663,7 @@ export class MockPlannerService {
       const schedule = building.schedules[isoDate];
       if (schedule) {
         count += 1;
-        if (isTimeWithinInterval(nowHHMM, schedule.startTime, schedule.endTime)) {
+        if (isToday && isTimeWithinInterval(nowHHMM, schedule.startTime, schedule.endTime)) {
           hasActiveNow = true;
         }
       }
@@ -506,10 +672,12 @@ export class MockPlannerService {
         evt => evt.buildingId === building.id && evt.date === isoDate
       );
       count += dayCustomEvents.length;
-      for (const evt of dayCustomEvents) {
-        if (isTimeWithinInterval(nowHHMM, evt.startTime || evt.time, evt.endTime)) {
-          hasActiveNow = true;
-          break;
+      if (isToday && !hasActiveNow) {
+        for (const evt of dayCustomEvents) {
+          if (isTimeWithinInterval(nowHHMM, evt.startTime || evt.time, evt.endTime)) {
+            hasActiveNow = true;
+            break;
+          }
         }
       }
 
@@ -552,6 +720,82 @@ export class MockPlannerService {
     const next: AppSettings = { ...this.appSettings$.value, notificationsEnabled };
     this.saveSettingsToStorage(next);
     this.appSettings$.next(next);
+  }
+
+  updateShowDailyRoute(showDailyRoute: boolean): void {
+    const next: AppSettings = { ...this.appSettings$.value, showDailyRoute };
+    this.saveSettingsToStorage(next);
+    this.appSettings$.next(next);
+  }
+
+  // Поточна статистика локальних даних (для розділу «Конфіденційність та дані»)
+  getDataStatsSnapshot(): { buildingsCount: number; customEventsCount: number } {
+    return {
+      buildingsCount: this.buildings.length,
+      customEventsCount: this.customEvents.length
+    };
+  }
+
+  // Повне скидання будівель та подій до початкових тестових даних
+  resetToDefaultData(): Observable<void> {
+    this.buildings = JSON.parse(JSON.stringify(this.defaultBuildings));
+    this.customEvents = [];
+    this.saveBuildingsToStorage();
+    this.saveEventsToStorage();
+    try {
+      localStorage.setItem(this.buildingsMigrationKey, '1');
+    } catch {
+      // Ігноруємо помилку доступу до localStorage
+    }
+    this.buildings$.next([...this.buildings]);
+    this.eventsChanged$.next();
+    return of(undefined);
+  }
+
+  // Керування локальною сесією профілю (вхід / вихід без бекенду)
+  getAuthSignedIn(): Observable<boolean> {
+    return this.authSignedIn$.asObservable();
+  }
+
+  isSignedInSnapshot(): boolean {
+    return this.authSignedIn$.value;
+  }
+
+  signOutLocal(): Observable<void> {
+    this.saveAuthStateToStorage(false);
+    this.authSignedIn$.next(false);
+    return of(undefined);
+  }
+
+  signInLocal(name?: string, email?: string): Observable<UserProfile> {
+    if (name !== undefined && email !== undefined) {
+      const cleanName = name.trim() || this.defaultUserProfile.name;
+      const cleanEmail = email.trim() || this.defaultUserProfile.email;
+      const nextProfile: UserProfile = {
+        name: cleanName,
+        email: cleanEmail,
+        initials: computeUserInitials(cleanName),
+        avatarUrl: null
+      };
+      this.saveProfileToStorage(nextProfile);
+      this.userProfile$.next(nextProfile);
+    }
+
+    this.saveAuthStateToStorage(true);
+    this.authSignedIn$.next(true);
+    return of({ ...this.userProfile$.value });
+  }
+
+  signInWithDefaultProfile(): Observable<UserProfile> {
+    const demoProfile: UserProfile = {
+      ...this.defaultUserProfile,
+      avatarUrl: null
+    };
+    this.saveProfileToStorage(demoProfile);
+    this.userProfile$.next(demoProfile);
+    this.saveAuthStateToStorage(true);
+    this.authSignedIn$.next(true);
+    return of({ ...demoProfile });
   }
 
   // Отримання профілю користувача (реактивний потік)
@@ -684,9 +928,29 @@ export class MockPlannerService {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
+          const migrated = localStorage.getItem(this.buildingsMigrationKey) === '1';
+          if (!migrated) {
+            const existing = [...parsed] as Building[];
+            let changed = false;
+            for (const def of this.defaultBuildings) {
+              const exists = existing.some(
+                b => b.id === def.id || b.name.toLowerCase() === def.name.toLowerCase()
+              );
+              if (!exists) {
+                existing.push(JSON.parse(JSON.stringify(def)));
+                changed = true;
+              }
+            }
+            if (changed) {
+              localStorage.setItem(this.buildingsStorageKey, JSON.stringify(existing));
+            }
+            localStorage.setItem(this.buildingsMigrationKey, '1');
+            return existing;
+          }
           return parsed;
         }
       }
+      localStorage.setItem(this.buildingsMigrationKey, '1');
     } catch {
       // Повертаємо mock-дані за замовчуванням при помилці читання localStorage
     }
@@ -733,7 +997,8 @@ export class MockPlannerService {
         const parsed = JSON.parse(raw) as Partial<AppSettings>;
         return {
           theme: parsed.theme === 'light' ? 'light' : 'dark',
-          notificationsEnabled: Boolean(parsed.notificationsEnabled)
+          notificationsEnabled: Boolean(parsed.notificationsEnabled),
+          showDailyRoute: parsed.showDailyRoute !== false
         };
       }
     } catch {
@@ -746,6 +1011,26 @@ export class MockPlannerService {
   private saveSettingsToStorage(settings: AppSettings): void {
     try {
       localStorage.setItem(this.settingsStorageKey, JSON.stringify(settings));
+    } catch {
+      // Ігноруємо помилку доступу до localStorage
+    }
+  }
+
+  private loadStoredAuthState(): boolean {
+    try {
+      const raw = localStorage.getItem(this.authStorageKey);
+      if (raw !== null) {
+        return raw !== 'false';
+      }
+    } catch {
+      // За замовчуванням локальна сесія активна
+    }
+    return true;
+  }
+
+  private saveAuthStateToStorage(signedIn: boolean): void {
+    try {
+      localStorage.setItem(this.authStorageKey, signedIn ? 'true' : 'false');
     } catch {
       // Ігноруємо помилку доступу до localStorage
     }
