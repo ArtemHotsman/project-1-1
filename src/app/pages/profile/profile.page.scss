@@ -619,6 +619,34 @@
   }
 }
 
+.backup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.backup-action-btn {
+  min-height: 44px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 12px;
+  background: var(--app-surface-color, #27272A);
+  border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.08));
+  color: var(--app-primary-text, #F4F4F5);
+  text-align: left;
+  font: 600 13px var(--app-font-title, 'Nunito', sans-serif);
+  cursor: pointer;
+
+  ion-icon {
+    color: var(--app-primary-action, #6366F1);
+    font-size: 18px;
+    flex: 0 0 auto;
+  }
+}
+
 .help-cards-list {
   display: flex;
   flex-direction: column;

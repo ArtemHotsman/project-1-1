@@ -142,7 +142,7 @@
                   @if (item.id === 'general') {
                     <span class="item-subtitle">Тема: {{ isLightTheme ? 'Світла' : 'Темна' }}</span>
                   } @else if (item.id === 'notifications') {
-                    <span class="item-subtitle">Нагадування за 15 хв до події</span>
+                    <span class="item-subtitle">{{ notificationSummary }}</span>
                   }
                 </div>
               </div>
@@ -373,6 +373,21 @@
           <p class="storage-note">
             Усі дані зберігаються локально на вашому пристрої та не передаються на сторонні сервери.
           </p>
+          <input #backupInput type="file" accept=".json,application/json" hidden (change)="importBackupFile($event)" />
+          <div class="backup-actions">
+            <button type="button" class="backup-action-btn" (click)="exportBackup()">
+              <ion-icon name="download-outline"></ion-icon>
+              <span>Експорт резервної копії (JSON)</span>
+            </button>
+            <button type="button" class="backup-action-btn" (click)="openBackupFilePicker(backupInput)">
+              <ion-icon name="cloud-upload-outline"></ion-icon>
+              <span>Імпорт резервної копії (JSON)</span>
+            </button>
+            <button type="button" class="backup-action-btn" (click)="loadDemoDataForToday()">
+              <ion-icon name="calendar-outline"></ion-icon>
+              <span>Завантажити демо-набір на сьогодні</span>
+            </button>
+          </div>
           <button type="button" class="danger-reset-btn" (click)="confirmResetDefaultData()">
             <ion-icon name="refresh-circle-outline"></ion-icon>
             <span>Скинути дані до початкових</span>

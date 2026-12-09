@@ -18,11 +18,36 @@ export interface PlatformPermissionsStatus {
   notifications: PermissionStatusValue;
 }
 
+export interface NotificationRuntimeStatus {
+  permission: PermissionStatusValue;
+  scheduledCount: number;
+  mode: 'native' | 'web' | 'unavailable';
+}
+
 @Injectable({
   providedIn: 'root'
 })
 export class NativePlatformService {
   private webTimers: number[] = [];
+
+  async getNotificationRuntimeStatus(): Promise<NotificationRuntimeStatus> {
+    const permission = this.isNative()
+      ? await this.checkNativeNotificationPermission()
+      : this.checkWebNotificationPermission();
+    if (this.isNative()) {
+      try {
+        const pending = await LocalNotifications.getPending();
+        return { permission, scheduledCount: pending.notifications.length, mode: 'native' };
+      } catch {
+        return { permission, scheduledCount: 0, mode: 'native' };
+      }
+    }
+    return {
+      permission,
+      scheduledCount: this.webTimers.length,
+      mode: permission === 'unavailable' ? 'unavailable' : 'web'
+    };
+  }
 
   isNative(): boolean {
     return Capacitor.isNativePlatform();
@@ -276,22 +301,24 @@ export class NativePlatformService {
 
     // Плануємо таймери в межах поточної веб-сесії (до 24 год)
     const maxTimeoutMs = 24 * 60 * 60 * 1000;
-    for (const item of upcoming) {
-      const delay = item.triggerAt!.getTime() - nowMs;
-      if (delay > 0 && delay <= maxTimeoutMs) {
-        const timerId = window.setTimeout(() => {
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification(`Скоро подія: ${item.evt.buildingName}`, {
-              body: `${item.evt.startTime || item.evt.time} — ${item.evt.description || 'Запланована подія'}`
-            });
-          }
-        }, delay);
-        this.webTimers.push(timerId);
+    if (webGranted) {
+      for (const item of upcoming) {
+        const delay = item.triggerAt!.getTime() - nowMs;
+        if (delay > 0 && delay <= maxTimeoutMs) {
+          const timerId = window.setTimeout(() => {
+            if ('Notification' in window && Notification.permission === 'granted') {
+              new Notification(`Скоро подія: ${item.evt.buildingName}`, {
+                body: `${item.evt.startTime || item.evt.time} — ${item.evt.description || 'Запланована подія'}`
+              });
+            }
+          }, delay);
+          this.webTimers.push(timerId);
+        }
       }
     }
 
     return {
-      scheduledCount: upcoming.length,
+      scheduledCount: this.webTimers.length,
       mode: 'web',
       permissionGranted: webGranted
     };

@@ -104,8 +104,12 @@
       <div class="empty-state">
         <ion-icon name="calendar-clear-outline" class="empty-icon"></ion-icon>
         <p class="empty-text">Немає запланованих подій на цю дату</p>
-        <button class="empty-action-btn" (click)="currentIsoDate = '2026-11-01'; selectedBuildingFilter = 'all'; loadEvents()">
-          Повернутися до 01.11.2026
+        <p class="empty-hint">Спробуйте іншу дату або очистьте фільтр будівлі, щоб побачити всі події.</p>
+        <button type="button" class="empty-action-btn" (click)="goToNearestEventDate()">
+          Перейти до найближчої дати з подіями
+        </button>
+        <button type="button" class="empty-action-btn secondary" (click)="clearScheduleFilters()">
+          Сьогодні · усі будівлі
         </button>
       </div>
     }

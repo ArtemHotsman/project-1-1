@@ -1,5 +1,5 @@
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
-import { AlertController, ToastController } from '@ionic/angular';
+import { AlertController, ToastController, ViewWillEnter } from '@ionic/angular';
 import { Subscription } from 'rxjs';
 import { AppThemeMode, UserProfile, computeUserInitials } from '../../models/planner.models';
 import { MockPlannerService } from '../../services/mock-planner.service';
@@ -21,7 +21,7 @@ interface SettingItem {
   styleUrls: ['./profile.page.scss'],
   standalone: false
 })
-export class ProfilePage implements OnInit, OnDestroy {
+export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
 
   @ViewChild('avatarInput') avatarInputRef?: ElementRef<HTMLInputElement>;
 
@@ -56,6 +56,9 @@ export class ProfilePage implements OnInit, OnDestroy {
     notifications: 'prompt'
   };
   dataStats = { buildingsCount: 0, customEventsCount: 0 };
+  notificationSummary = 'Перевіряємо стан нагадувань…';
+  notificationScheduledCount = 0;
+  notificationMode: 'native' | 'web' | 'unavailable' = 'unavailable';
 
   isEditModalOpen = false;
   editName = '';
@@ -80,6 +83,7 @@ export class ProfilePage implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    void this.refreshNotificationSummary();
     this.subscriptions.add(
       this.plannerService.getUserProfile().subscribe(profile => {
         this.userProfile = profile;
@@ -102,6 +106,10 @@ export class ProfilePage implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.subscriptions.unsubscribe();
+  }
+
+  ionViewWillEnter() {
+    void this.refreshPermissionsStatus();
   }
 
   openEditProfile() {
@@ -194,7 +202,12 @@ export class ProfilePage implements OnInit, OnDestroy {
       return;
     }
 
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (cleanName.length > 80) {
+      this.validationError = 'Ім’я має містити не більше 80 символів';
+      return;
+    }
+
+    if (!cleanEmail || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       this.validationError = 'Введіть коректний email';
       return;
     }
@@ -254,6 +267,7 @@ export class ProfilePage implements OnInit, OnDestroy {
 
     const allEvents = this.plannerService.getAllEventsSnapshot();
     const syncResult = await this.nativePlatform.syncEventReminders(allEvents, checked);
+    await this.refreshNotificationSummary();
 
     if (!checked) {
       await this.presentToast('Нагадування вимкнено');
@@ -307,9 +321,84 @@ export class ProfilePage implements OnInit, OnDestroy {
     this.isLoadingPermissions = true;
     try {
       this.permissionsStatus = await this.nativePlatform.getPermissionsStatus();
+      await this.refreshNotificationSummary();
     } finally {
       this.isLoadingPermissions = false;
     }
+  }
+
+  async refreshNotificationSummary() {
+    const status = await this.nativePlatform.getNotificationRuntimeStatus();
+    this.permissionsStatus = { ...this.permissionsStatus, notifications: status.permission };
+    this.notificationScheduledCount = status.scheduledCount;
+    this.notificationMode = status.mode;
+    if (status.mode === 'unavailable') {
+      this.notificationSummary = 'Сповіщення не підтримуються в цьому браузері';
+    } else if (status.mode === 'web') {
+      this.notificationSummary = `Web Notifications · дозвіл: ${this.permissionLabel(status.permission)} · ${status.scheduledCount} нагадувань`;
+    } else {
+      this.notificationSummary = `Системний дозвіл: ${this.permissionLabel(status.permission)} · заплановано: ${status.scheduledCount}`;
+    }
+  }
+
+  exportBackup() {
+    try {
+      const backup = this.plannerService.exportBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `planner-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      void this.presentToast('Резервну копію завантажено');
+    } catch {
+      void this.presentToast('Не вдалося створити резервну копію');
+    }
+  }
+
+  openBackupFilePicker(input: HTMLInputElement) {
+    input.click();
+  }
+
+  async importBackupFile(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.json')) {
+      await this.presentToast('Оберіть файл резервної копії у форматі JSON');
+      return;
+    }
+    if (file.size > 10_000_000) {
+      await this.presentToast('Файл завеликий: максимальний розмір 10 МБ');
+      return;
+    }
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      if (!this.plannerService.importBackup(parsed)) {
+        await this.presentToast('Формат резервної копії некоректний або не підтримується');
+        return;
+      }
+      this.dataStats = this.plannerService.getDataStatsSnapshot();
+      if (this.notificationsEnabled) {
+        await this.nativePlatform.syncEventReminders(this.plannerService.getAllEventsSnapshot(), true);
+      }
+      await this.refreshNotificationSummary();
+      await this.presentToast('Резервну копію успішно імпортовано');
+    } catch {
+      await this.presentToast('Не вдалося прочитати JSON-файл резервної копії');
+    }
+  }
+
+  async loadDemoDataForToday() {
+    this.plannerService.loadDemoDataForToday();
+    this.dataStats = this.plannerService.getDataStatsSnapshot();
+    if (this.notificationsEnabled) {
+      await this.nativePlatform.syncEventReminders(this.plannerService.getAllEventsSnapshot(), true);
+    }
+    await this.refreshNotificationSummary();
+    await this.presentToast('Демо-набір на сьогодні завантажено');
   }
 
   async requestNotificationsAccess() {
@@ -410,7 +499,12 @@ export class ProfilePage implements OnInit, OnDestroy {
       return;
     }
 
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (cleanName.length > 80) {
+      this.loginValidationError = 'Ім’я має містити не більше 80 символів';
+      return;
+    }
+
+    if (!cleanEmail || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       this.loginValidationError = 'Введіть коректний email';
       return;
     }

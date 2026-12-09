@@ -28,8 +28,8 @@ export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
   private toastCtrl = inject(ToastController);
   private eventsSub?: Subscription;
 
-  // Поточна дата у форматі ISO (YYYY-MM-DD), за замовчуванням 2026-11-01 (як на макеті Figma)
-  currentIsoDate = '2026-11-01';
+  // Поточна дата у форматі ISO (YYYY-MM-DD)
+  currentIsoDate = getTodayIsoDate();
   todayIsoDate = getTodayIsoDate();
   events: ScheduleEvent[] = [];
   sortAsc = true;
@@ -50,6 +50,8 @@ export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
   toDisplay = toDisplayDate;
 
   ngOnInit() {
+    this.currentIsoDate = getTodayIsoDate();
+    this.todayIsoDate = this.currentIsoDate;
     this.loadEvents();
     this.eventsSub = this.plannerService.getEventsChanged().subscribe(() => {
       this.loadEvents();
@@ -135,6 +137,10 @@ export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
       this.editEventValidationError = 'Введіть опис або нотатку';
       return;
     }
+    if (cleanDescription.length > 120) {
+      this.editEventValidationError = 'Опис події має містити не більше 120 символів';
+      return;
+    }
 
     const startMin = parseTimeToMinutes(this.editEventStartTime);
     const endMin = parseTimeToMinutes(this.editEventEndTime);
@@ -198,6 +204,30 @@ export class SchedulePage implements OnInit, OnDestroy, ViewWillEnter {
         this.syncRemindersIfEnabled();
         void this.presentToast('Подію оновлено');
       });
+  }
+
+  goToNearestEventDate() {
+    const dates = this.plannerService.getDatesWithEvents(this.selectedBuildingFilter);
+    if (!dates.length) {
+      this.selectedBuildingFilter = 'all';
+      this.loadEvents();
+      return;
+    }
+    const today = getTodayIsoDate();
+    const todayTime = new Date(`${today}T00:00:00`).getTime();
+    const nearest = dates.sort((a, b) =>
+      Math.abs(new Date(`${a}T00:00:00`).getTime() - todayTime) -
+      Math.abs(new Date(`${b}T00:00:00`).getTime() - todayTime)
+    )[0];
+    this.currentIsoDate = nearest;
+    this.loadEvents();
+  }
+
+  clearScheduleFilters() {
+    this.selectedBuildingFilter = 'all';
+    this.currentIsoDate = getTodayIsoDate();
+    this.todayIsoDate = this.currentIsoDate;
+    this.loadEvents();
   }
 
   async confirmDeleteEvent(item: ScheduleEvent, event: Event) {

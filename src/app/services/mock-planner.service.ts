@@ -14,8 +14,86 @@ import {
   getCurrentTimeHHMM,
   getTodayIsoDate,
   isTimeWithinInterval,
+  parseTimeToMinutes,
   toIsoDate
 } from '../models/planner.models';
+
+export interface PlannerBackup {
+  version: 1;
+  exportedAt: string;
+  buildings: Building[];
+  events: ScheduleEvent[];
+  profile: UserProfile;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isText = (value: unknown, maxLength = 2000): value is string =>
+  typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength;
+
+const isIsoDate = (value: unknown): value is string => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+const isTime = (value: unknown): value is string =>
+  typeof value === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(value);
+
+const hasValidInterval = (start: unknown, end: unknown): boolean => {
+  if (!isTime(start) || !isTime(end)) return false;
+  const startMinutes = parseTimeToMinutes(start);
+  const endMinutes = parseTimeToMinutes(end);
+  return startMinutes !== null && endMinutes !== null && endMinutes > startMinutes;
+};
+
+const isTimeValue = (value: unknown): boolean => {
+  if (isTime(value)) return true;
+  if (typeof value !== 'string') return false;
+  const range = value.match(/^([01]?\d|2[0-3]):[0-5]\d\s*[-–—]\s*([01]?\d|2[0-3]):[0-5]\d$/);
+  return Boolean(range && hasValidInterval(range[1].padStart(5, '0'), range[2].padStart(5, '0')));
+};
+
+const isBuilding = (value: unknown): value is Building => {
+  if (!isRecord(value) || !isText(value['id'], 120) || !isText(value['name'], 80) ||
+    typeof value['address'] !== 'string' || value['address'].length > 160 ||
+    typeof value['x'] !== 'number' || !Number.isFinite(value['x']) || value['x'] < 0 || value['x'] > 100 ||
+    typeof value['y'] !== 'number' || !Number.isFinite(value['y']) || value['y'] < 0 || value['y'] > 100 ||
+    !isRecord(value['schedules'])) return false;
+
+  for (const [date, item] of Object.entries(value['schedules'])) {
+    if (!isIsoDate(date) || !isRecord(item) || item['date'] !== date ||
+      !hasValidInterval(item['startTime'], item['endTime']) || typeof item['notes'] !== 'string' || item['notes'].length > 1000) return false;
+  }
+
+  if (value['defaultSchedule'] !== undefined) {
+    const schedule = value['defaultSchedule'];
+    if (!isRecord(schedule) || !hasValidInterval(schedule['startTime'], schedule['endTime']) ||
+      typeof schedule['notes'] !== 'string' || schedule['notes'].length > 1000) return false;
+  }
+  return true;
+};
+
+const isScheduleEvent = (value: unknown): value is ScheduleEvent => {
+  if (!isRecord(value) || !isText(value['id'], 160) || !isText(value['buildingName'], 80) ||
+    !isIsoDate(value['date']) || !isText(value['description'], 500) || !isTimeValue(value['time'])) return false;
+  if (value['buildingId'] !== undefined && !isText(value['buildingId'], 120)) return false;
+  if (value['startTime'] !== undefined && !isTime(value['startTime'])) return false;
+  if (value['endTime'] !== undefined && !isTime(value['endTime'])) return false;
+  if (value['startTime'] !== undefined && value['endTime'] !== undefined &&
+    !hasValidInterval(value['startTime'], value['endTime'])) return false;
+  return value['source'] === undefined || value['source'] === 'schedule' || value['source'] === 'custom';
+};
+
+const isUserProfile = (value: unknown): value is UserProfile =>
+  isRecord(value) && isText(value['name'], 80) && isText(value['email'], 254) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value['email']) &&
+  (value['avatarUrl'] === undefined || value['avatarUrl'] === null ||
+    (typeof value['avatarUrl'] === 'string' && value['avatarUrl'].startsWith('data:image/') && value['avatarUrl'].length <= 2_000_000));
+
+const isAppSettings = (value: unknown): value is AppSettings =>
+  isRecord(value) && (value['theme'] === 'dark' || value['theme'] === 'light') &&
+  typeof value['notificationsEnabled'] === 'boolean' && typeof value['showDailyRoute'] === 'boolean';
 
 @Injectable({
   providedIn: 'root'
@@ -35,6 +113,7 @@ export class MockPlannerService {
       x: 28,
       y: 35,
       schedules: {
+        [getTodayIsoDate()]: { date: getTodayIsoDate(), startTime: '09:00', endTime: '18:00', notes: 'Демо-графік на сьогодні.' },
         '2026-10-03': {
           date: '2026-10-03',
           startTime: '09:00',
@@ -61,6 +140,7 @@ export class MockPlannerService {
       x: 72,
       y: 52,
       schedules: {
+        [getTodayIsoDate()]: { date: getTodayIsoDate(), startTime: '08:30', endTime: '18:00', notes: 'Доступний сьогодні; потрібен електронний пропуск.' },
         '2026-10-03': {
           date: '2026-10-03',
           startTime: '08:30',
@@ -87,6 +167,7 @@ export class MockPlannerService {
       x: 32,
       y: 72,
       schedules: {
+        [getTodayIsoDate()]: { date: getTodayIsoDate(), startTime: '08:00', endTime: '20:00', notes: 'Демо-графік на сьогодні.' },
         '2026-10-03': {
           date: '2026-10-03',
           startTime: '08:00',
@@ -113,6 +194,7 @@ export class MockPlannerService {
       x: 68,
       y: 26,
       schedules: {
+        [getTodayIsoDate()]: { date: getTodayIsoDate(), startTime: '09:00', endTime: '18:00', notes: 'Планова перевірка сьогодні.' },
         '2026-11-01': {
           date: '2026-11-01',
           startTime: '14:00',
@@ -133,6 +215,7 @@ export class MockPlannerService {
       x: 54,
       y: 76,
       schedules: {
+        [getTodayIsoDate()]: { date: getTodayIsoDate(), startTime: '09:00', endTime: '18:00', notes: 'Демо-графік на сьогодні.' },
         '2026-11-01': {
           date: '2026-11-01',
           startTime: '16:30',
@@ -281,13 +364,13 @@ export class MockPlannerService {
     name: string,
     workSchedule: string,
     notes: string,
-    isoDate: string = '2026-10-03',
+    isoDate: string = getTodayIsoDate(),
     customCoords?: { x: number; y: number },
     address: string = ''
   ): Observable<Building> {
     const cleanName = name.trim() || `Буд ${this.buildings.length + 1}`;
     const cleanAddress = (address || '').trim();
-    const cleanDate = isoDate.trim() || '2026-10-03';
+    const cleanDate = isoDate.trim() || getTodayIsoDate();
     const { startTime, endTime } = this.parseWorkSchedule(workSchedule);
     const cleanNotes = notes.trim();
     const fallbackCoords = this.getNextBuildingCoordinates();
@@ -847,25 +930,15 @@ export class MockPlannerService {
     try {
       const raw = localStorage.getItem(this.profileStorageKey);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<UserProfile>;
-        const name = typeof parsed.name === 'string' && parsed.name.trim()
-          ? parsed.name.trim()
-          : this.defaultUserProfile.name;
-        const email = typeof parsed.email === 'string' && parsed.email.trim()
-          ? parsed.email.trim()
-          : this.defaultUserProfile.email;
-        const avatarUrl = typeof parsed.avatarUrl === 'string' && parsed.avatarUrl.startsWith('data:image/')
-          ? parsed.avatarUrl
-          : null;
-        return {
-          name,
-          email,
-          initials: computeUserInitials(name),
-          avatarUrl
-        };
+        const parsed: unknown = JSON.parse(raw);
+        if (isUserProfile(parsed)) {
+          const name = parsed.name.trim();
+          return { name, email: parsed.email.trim(), initials: computeUserInitials(name), avatarUrl: parsed.avatarUrl ?? null };
+        }
+        console.warn(`[MockPlannerService] Некоректні дані у ${this.profileStorageKey}; використано профіль за замовчуванням.`);
       }
-    } catch {
-      // Повертаємо профіль за замовчуванням при помилці читання localStorage
+    } catch (error) {
+      console.warn(`[MockPlannerService] Не вдалося прочитати ${this.profileStorageKey}; використано профіль за замовчуванням.`, error);
     }
 
     return { ...this.defaultUserProfile, avatarUrl: null };
@@ -922,42 +995,6 @@ export class MockPlannerService {
     return Math.round(Math.min(95, Math.max(5, value)) * 10) / 10;
   }
 
-  private loadStoredBuildings(): Building[] {
-    try {
-      const raw = localStorage.getItem(this.buildingsStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const migrated = localStorage.getItem(this.buildingsMigrationKey) === '1';
-          if (!migrated) {
-            const existing = [...parsed] as Building[];
-            let changed = false;
-            for (const def of this.defaultBuildings) {
-              const exists = existing.some(
-                b => b.id === def.id || b.name.toLowerCase() === def.name.toLowerCase()
-              );
-              if (!exists) {
-                existing.push(JSON.parse(JSON.stringify(def)));
-                changed = true;
-              }
-            }
-            if (changed) {
-              localStorage.setItem(this.buildingsStorageKey, JSON.stringify(existing));
-            }
-            localStorage.setItem(this.buildingsMigrationKey, '1');
-            return existing;
-          }
-          return parsed;
-        }
-      }
-      localStorage.setItem(this.buildingsMigrationKey, '1');
-    } catch {
-      // Повертаємо mock-дані за замовчуванням при помилці читання localStorage
-    }
-
-    return JSON.parse(JSON.stringify(this.defaultBuildings));
-  }
-
   private saveBuildingsToStorage(): void {
     try {
       localStorage.setItem(this.buildingsStorageKey, JSON.stringify(this.buildings));
@@ -970,16 +1007,110 @@ export class MockPlannerService {
     try {
       const raw = localStorage.getItem(this.eventsStorageKey);
       if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          return parsed;
-        }
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.every(isScheduleEvent)) return parsed;
+        console.warn(`[MockPlannerService] Некоректні дані у ${this.eventsStorageKey}; використано демо-події.`);
+        return this.createDemoEventsForToday();
       }
-    } catch {
-      // Повертаємо порожній масив при помилці читання localStorage
+    } catch (error) {
+      console.warn(`[MockPlannerService] Не вдалося прочитати ${this.eventsStorageKey}; використано демо-події.`, error);
+    }
+    return this.createDemoEventsForToday();
+  }
+
+  private createDemoEventsForToday(): ScheduleEvent[] {
+    const now = new Date();
+    const roundedStart = Math.ceil((now.getHours() * 60 + now.getMinutes() + 25) / 5) * 5;
+    const startMinutes = Math.min(roundedStart, 22 * 60);
+    const startTime = `${String(Math.floor(startMinutes / 60)).padStart(2, '0')}:${String(startMinutes % 60).padStart(2, '0')}`;
+    const endMinutes = startMinutes + 45;
+    const endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
+    const secondStartMinutes = Math.min(startMinutes + 90, 22 * 60);
+    const secondStartTime = `${String(Math.floor(secondStartMinutes / 60)).padStart(2, '0')}:${String(secondStartMinutes % 60).padStart(2, '0')}`;
+    const secondEndMinutes = secondStartMinutes + 45;
+    const secondEndTime = `${String(Math.floor(secondEndMinutes / 60)).padStart(2, '0')}:${String(secondEndMinutes % 60).padStart(2, '0')}`;
+    return [
+      { id: 'demo-today-inspection', buildingId: 'bud-1', buildingName: 'Буд 1', date: getTodayIsoDate(), time: startTime, startTime, endTime, description: 'Демонстраційний огляд об’єкта', source: 'custom' },
+      { id: 'demo-today-delivery', buildingId: 'bud-2', buildingName: 'Буд 2', date: getTodayIsoDate(), time: secondStartTime, startTime: secondStartTime, endTime: secondEndTime, description: 'Демонстраційне доставлення матеріалів', source: 'custom' }
+    ];
+  }
+
+  loadDemoDataForToday(): void {
+    if (this.buildings.length === 0) {
+      this.buildings = JSON.parse(JSON.stringify(this.defaultBuildings)) as Building[];
+    }
+    const availableBuildings = this.buildings.slice(0, 2);
+    const generatedEvents = this.createDemoEventsForToday().slice(0, availableBuildings.length)
+      .map((event, index) => ({
+        ...event,
+        buildingId: availableBuildings[index].id,
+        buildingName: availableBuildings[index].name
+      }));
+    const demoIds = new Set(['demo-today-inspection', 'demo-today-delivery']);
+    this.customEvents = [
+      ...this.customEvents.filter(event => !demoIds.has(event.id)),
+      ...generatedEvents
+    ];
+    this.saveBuildingsToStorage();
+    this.saveEventsToStorage();
+    this.buildings$.next([...this.buildings]);
+    this.eventsChanged$.next();
+  }
+
+  exportBackup(): PlannerBackup {
+    return {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      buildings: JSON.parse(JSON.stringify(this.buildings)) as Building[],
+      events: JSON.parse(JSON.stringify(this.customEvents)) as ScheduleEvent[],
+      profile: { ...this.userProfile$.value }
+    };
+  }
+
+  importBackup(value: unknown): boolean {
+    if (!isRecord(value) || value['version'] !== 1 || !isText(value['exportedAt'], 64) ||
+      Number.isNaN(Date.parse(value['exportedAt'])) || !Array.isArray(value['buildings']) ||
+      !value['buildings'].every(isBuilding) || !Array.isArray(value['events']) ||
+      !value['events'].every(isScheduleEvent) || !isUserProfile(value['profile'])) return false;
+
+    const buildings = value['buildings'] as Building[];
+    const events = value['events'] as ScheduleEvent[];
+    const profile = value['profile'] as UserProfile;
+    const buildingIds = new Set(buildings.map(building => building.id));
+    if (events.some(event => (event.source === 'schedule') || (event.buildingId && !buildingIds.has(event.buildingId)))) return false;
+    const previous = [this.buildingsStorageKey, this.eventsStorageKey, this.profileStorageKey, this.buildingsMigrationKey]
+      .map(key => [key, localStorage.getItem(key)] as const);
+    try {
+      localStorage.setItem(this.buildingsStorageKey, JSON.stringify(buildings));
+      localStorage.setItem(this.eventsStorageKey, JSON.stringify(events));
+      localStorage.setItem(this.profileStorageKey, JSON.stringify({
+        ...profile,
+        initials: computeUserInitials(profile.name),
+        avatarUrl: profile.avatarUrl ?? null
+      }));
+      localStorage.setItem(this.buildingsMigrationKey, '1');
+    } catch (error) {
+      console.warn('[MockPlannerService] Не вдалося зберегти резервну копію.', error);
+      for (const [key, oldValue] of previous) {
+        try {
+          if (oldValue === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, oldValue);
+        } catch { /* Сховище може бути недоступним або переповненим. */ }
+      }
+      return false;
     }
 
-    return [];
+    this.buildings = JSON.parse(JSON.stringify(buildings)) as Building[];
+    this.customEvents = JSON.parse(JSON.stringify(events)) as ScheduleEvent[];
+    const nextProfile: UserProfile = {
+      ...profile,
+      initials: computeUserInitials(profile.name),
+      avatarUrl: profile.avatarUrl ?? null
+    };
+    this.buildings$.next([...this.buildings]);
+    this.userProfile$.next(nextProfile);
+    this.eventsChanged$.next();
+    return true;
   }
 
   private saveEventsToStorage(): void {
@@ -994,17 +1125,13 @@ export class MockPlannerService {
     try {
       const raw = localStorage.getItem(this.settingsStorageKey);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<AppSettings>;
-        return {
-          theme: parsed.theme === 'light' ? 'light' : 'dark',
-          notificationsEnabled: Boolean(parsed.notificationsEnabled),
-          showDailyRoute: parsed.showDailyRoute !== false
-        };
+        const parsed: unknown = JSON.parse(raw);
+        if (isAppSettings(parsed)) return { ...parsed };
+        console.warn(`[MockPlannerService] Некоректні дані у ${this.settingsStorageKey}; використано налаштування за замовчуванням.`);
       }
-    } catch {
-      // Повертаємо налаштування за замовчуванням при помилці
+    } catch (error) {
+      console.warn(`[MockPlannerService] Не вдалося прочитати ${this.settingsStorageKey}; використано налаштування за замовчуванням.`, error);
     }
-
     return { ...this.defaultAppSettings };
   }
 
@@ -1014,6 +1141,36 @@ export class MockPlannerService {
     } catch {
       // Ігноруємо помилку доступу до localStorage
     }
+  }
+
+  private loadStoredBuildings(): Building[] {
+    try {
+      const raw = localStorage.getItem(this.buildingsStorageKey);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (!Array.isArray(parsed) || !parsed.every(isBuilding)) {
+          console.warn(`[MockPlannerService] Некоректні дані у ${this.buildingsStorageKey}; використано демо-об’єкти.`);
+          return JSON.parse(JSON.stringify(this.defaultBuildings)) as Building[];
+        }
+        if (parsed.length === 0) return [];
+        const migrated = localStorage.getItem(this.buildingsMigrationKey) === '1';
+        if (!migrated) {
+          const existing = [...parsed];
+          for (const def of this.defaultBuildings) {
+            if (!existing.some(b => b.id === def.id || b.name.toLowerCase() === def.name.toLowerCase())) {
+              existing.push(JSON.parse(JSON.stringify(def)) as Building);
+            }
+          }
+          localStorage.setItem(this.buildingsStorageKey, JSON.stringify(existing));
+          localStorage.setItem(this.buildingsMigrationKey, '1');
+          return existing;
+        }
+        return parsed;
+      }
+    } catch (error) {
+      console.warn(`[MockPlannerService] Не вдалося прочитати ${this.buildingsStorageKey}; використано демо-об’єкти.`, error);
+    }
+    return JSON.parse(JSON.stringify(this.defaultBuildings)) as Building[];
   }
 
   private loadStoredAuthState(): boolean {

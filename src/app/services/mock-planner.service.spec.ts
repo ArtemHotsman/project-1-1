@@ -41,6 +41,38 @@ describe('MockPlannerService', () => {
     expect(migratedBuildings.some(b => b.name === 'Буд 5')).toBe(true);
   });
 
+  it('falls back safely when persisted records are malformed', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    localStorage.setItem('planner_buildings', JSON.stringify([{ id: 'broken' }]));
+    localStorage.setItem('planner_events', '{bad json');
+    localStorage.setItem('planner_user_profile', JSON.stringify({ name: '   ' }));
+    localStorage.setItem('planner_app_settings', JSON.stringify({ theme: 'purple' }));
+
+    const safeService = new MockPlannerService();
+    expect((await firstValueFrom(safeService.getBuildings())).length).toBe(5);
+    expect(safeService.getAllEventsSnapshot().some(event => event.date === getTodayIsoDate())).toBe(true);
+    expect((await firstValueFrom(safeService.getUserProfile())).name).toBe('Артем Гоцман');
+    expect(safeService.getAppSettingsSnapshot().theme).toBe('dark');
+    expect(warning).toHaveBeenCalled();
+    warning.mockRestore();
+  });
+
+  it('exports and imports a validated backup and rejects invalid data', () => {
+    const backup = service.exportBackup();
+    expect(service.importBackup({ ...backup, version: 99 })).toBe(false);
+    expect(service.importBackup(backup)).toBe(true);
+    expect(service.exportBackup().buildings.length).toBe(5);
+  });
+
+  it('provides demo events and work schedules for today', async () => {
+    const today = getTodayIsoDate();
+    const events = await firstValueFrom(service.getEvents(today, 'all', true));
+    expect(events.some(event => event.description.includes('Демонстраційний'))).toBe(true);
+    expect(service.getBuildingWorkloadMap(today)['bud-1']?.count).toBeGreaterThan(0);
+    service.loadDemoDataForToday();
+    expect((await firstValueFrom(service.getEvents(today, 'all', true))).length).toBeGreaterThan(0);
+  });
+
   it('sets hasActiveNow only when the selected map date is today', async () => {
     const today = getTodayIsoDate();
     const pastDate = '2020-01-15';

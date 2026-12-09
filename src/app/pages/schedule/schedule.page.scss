@@ -272,6 +272,14 @@
     color: var(--app-secondary-text, #A1A1AA);
   }
 
+  .empty-hint {
+    max-width: 280px;
+    margin: 8px 0 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--app-secondary-text, #A1A1AA);
+  }
+
   .empty-action-btn {
     margin-top: 14px;
     background: var(--app-surface-color, #27272A);
@@ -282,6 +290,10 @@
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
+  }
+
+  .empty-action-btn.secondary {
+    color: var(--app-primary-text, #F4F4F5);
   }
 }
 

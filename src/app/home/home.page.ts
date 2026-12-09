@@ -51,7 +51,7 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   searchQuery = '';
 
   // Поточна дата карти (для індикаторів завантаженості та бейджів)
-  currentMapIsoDate = '2026-10-03';
+  currentMapIsoDate = getTodayIsoDate();
   todayIsoDate = getTodayIsoDate();
   isMapDatePickerOpen = false;
   workloadMap: Record<string, BuildingWorkloadInfo> = {};
@@ -84,7 +84,7 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   private draggedBuildingRef: Building | null = null;
 
   // Стан дати та розкладу для картки об'єкта
-  currentCardIsoDate = '2026-10-03';
+  currentCardIsoDate = getTodayIsoDate();
   currentSchedule: BuildingDateSchedule | null = null;
   currentBuildingEvents: ScheduleEvent[] = [];
   isCardDatePickerOpen = false;
@@ -103,7 +103,7 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   isEditing = false;
   editName = '';
   editAddress = '';
-  editIsoDate = '2026-10-03';
+  editIsoDate = getTodayIsoDate();
   editStartTime = '09:00';
   editEndTime = '18:00';
   editNotes = '';
@@ -140,6 +140,9 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   toDisplay = toDisplayDate;
 
   ngOnInit() {
+    this.todayIsoDate = getTodayIsoDate();
+    this.currentMapIsoDate = this.todayIsoDate;
+    this.currentCardIsoDate = this.todayIsoDate;
     this.loadBuildings();
 
     this.subscriptions.add(
@@ -790,6 +793,10 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
       this.eventValidationError = 'Введіть назву або опис події';
       return;
     }
+    if (cleanTitle.length > 120) {
+      this.eventValidationError = 'Опис події має містити не більше 120 символів';
+      return;
+    }
 
     const startMin = parseTimeToMinutes(this.newEventStartTime);
     const endMin = parseTimeToMinutes(this.newEventEndTime);
@@ -952,6 +959,17 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
       this.createValidationError = 'Введіть назву об\'єкта';
       return;
     }
+    if (trimmedName.length > 80 || this.createAddress.trim().length > 160 || this.createNotes.trim().length > 500) {
+      this.createValidationError = 'Перевірте довжину: назва до 80, адреса до 160, нотатки до 500 символів';
+      return;
+    }
+    const schedule = this.createSchedule.trim().match(/^([01]?\d|2[0-3]):[0-5]\d\s*[-–—]\s*([01]?\d|2[0-3]):[0-5]\d$/);
+    const start = schedule ? parseTimeToMinutes(schedule[1].padStart(5, '0')) : null;
+    const end = schedule ? parseTimeToMinutes(schedule[2].padStart(5, '0')) : null;
+    if (start === null || end === null || end <= start) {
+      this.createValidationError = 'Вкажіть коректний графік, де час завершення пізніший за початок';
+      return;
+    }
 
     this.searchQuery = '';
     this.plannerService
@@ -994,6 +1012,21 @@ export class HomePage implements OnInit, OnDestroy, ViewDidEnter {
   // Збереження змін об'єкта та синхронізація із Загальним розкладом
   saveBuildingChanges() {
     if (!this.selectedBuilding) return;
+
+    const name = this.editName.trim();
+    const address = this.editAddress.trim();
+    const notes = this.editNotes.trim();
+    const start = parseTimeToMinutes(this.editStartTime);
+    const end = parseTimeToMinutes(this.editEndTime);
+    if (!name) { void this.showToast('Введіть назву об’єкта'); return; }
+    if (name.length > 80 || address.length > 160 || notes.length > 500) {
+      void this.showToast('Перевірте довжину: назва до 80, адреса до 160, нотатки до 500 символів');
+      return;
+    }
+    if (start === null || end === null || end <= start) {
+      void this.showToast('Час завершення має бути пізнішим за час початку');
+      return;
+    }
 
     this.plannerService
       .updateBuilding(
